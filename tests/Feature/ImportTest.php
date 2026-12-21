@@ -107,6 +107,7 @@ it('shows why an import failed', function (Throwable $exception, string $message
 ]);
 
 it('reports a document that cannot be converted', function () {
+    config(['services.converters.pdftoppm' => 'pdftoppm']);
     Process::fake(['*' => Process::result(exitCode: 1)]);
 
     (new ConvertDocumentToImages)->handle('/tmp/deck.pdf', Storage::disk('local')->path('work'));
