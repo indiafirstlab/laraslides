@@ -1,0 +1,542 @@
+@import 'tailwindcss';
+
+@source '../views';
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+
+/* A phone held sideways. */
+@custom-variant sideways (@media (orientation: landscape) and (max-height: 540px));
+
+@theme {
+    --font-sans:
+        'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
+        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+        'Noto Color Emoji';
+    --font-display: 'Bricolage Grotesque', var(--font-sans);
+    --font-poster: 'Archivo', var(--font-sans);
+    --font-friendly: 'Nunito', var(--font-sans);
+    --font-chalk: 'Caveat', var(--font-friendly);
+    --font-code: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+    --font-reading: 'Newsreader', ui-serif, Georgia, serif;
+
+    /* The desk is a light table; the live views are a darkened room. */
+    --color-table: #dfe8ef;
+    --color-mount: #ffffff;
+    --color-ink: #15203a;
+    --color-muted: #51607c;
+    --color-cobalt: #1f3fd0;
+    --color-cobalt-deep: #1831a8;
+    --color-lamp: #ffb627;
+    --color-room: #131c36;
+    --color-room-raised: #1f2b4d;
+    --color-danger: #b42318;
+}
+
+@layer base {
+    button:not(:disabled),
+    summary {
+        cursor: pointer;
+    }
+
+    h1,
+    h2 {
+        text-wrap: balance;
+    }
+
+    dialog:modal {
+        margin: auto;
+        overscroll-behavior: contain;
+    }
+
+    dialog::backdrop {
+        overflow: hidden;
+        overscroll-behavior: contain;
+        background: rgb(19 28 54 / 0.6);
+    }
+}
+
+@layer components {
+    /* A lit surface: brightest in the middle, like the table under slides. */
+    .light-table {
+        background: radial-gradient(
+            ellipse at 50% 40%,
+            #f6fafd,
+            var(--color-table) 75%
+        );
+    }
+
+    .field {
+        @apply w-full rounded-md bg-mount px-3 py-2 text-sm text-ink ring-1 ring-ink/25 placeholder:text-muted/80 focus:outline-2 focus:outline-cobalt pointer-coarse:text-base;
+    }
+
+    .slide {
+        --slide-background: #ffffff;
+        --slide-ink: #15203a;
+        --slide-accent: #1f3fd0;
+        --slide-font: var(--font-display);
+        --slide-heading-font: var(--slide-font);
+        --slide-pattern: none;
+        /* For filled areas on slides whose accent was changed. */
+        --slide-theme-accent: var(--slide-accent);
+        --slide-on-accent: var(--slide-background);
+
+        --chart-surface: #ffffff;
+        --chart-ink: #191919;
+        --chart-muted: #666666;
+        --chart-grid: #e7e7e7;
+        --chart-axis: #c2c2c2;
+        --chart-1: #257de0;
+        --chart-2: #f47230;
+        --chart-3: #00b894;
+        --chart-4: #f2a600;
+        --chart-5: #ee7fac;
+        --chart-6: #008a17;
+        --chart-7: #6a4ce2;
+        --chart-8: #ec4647;
+
+        background: var(--slide-pattern) var(--slide-background);
+        color: var(--slide-ink);
+        font-family: var(--slide-font);
+
+        h1,
+        h2,
+        h3 {
+            font-family: var(--slide-heading-font);
+        }
+    }
+
+    .slide:is(
+        [data-theme='night'],
+        [data-theme='sunset'],
+        [data-theme='blueprint'],
+        [data-theme='chalkboard'],
+        [data-theme='terminal']
+    ) {
+        --chart-surface: #191919;
+        --chart-ink: #efefef;
+        --chart-muted: #9c9c9c;
+        --chart-grid: #303030;
+        --chart-axis: #474747;
+        --chart-1: #338ced;
+        --chart-2: #e76624;
+        --chart-3: #00a888;
+        --chart-4: #d28e05;
+        --chart-5: #e24d8b;
+        --chart-6: #0aac23;
+        --chart-7: #9887ef;
+        --chart-8: #eb6263;
+    }
+
+    .slide-chart {
+        background: var(--chart-surface);
+        color: var(--chart-ink);
+    }
+
+    .slide-image-gap {
+        background: color-mix(
+            in oklab,
+            var(--slide-ink) 12%,
+            var(--slide-background)
+        );
+    }
+
+    .slide[data-theme='night'] {
+        --slide-background: #10182f;
+        --slide-ink: #eef2fb;
+        --slide-accent: #ffb627;
+    }
+
+    .slide[data-theme='sage'] {
+        --slide-background: #d5e2d6;
+        --slide-ink: #17332a;
+        --slide-accent: #a5281b;
+        --slide-font: var(--font-reading);
+    }
+
+    .slide[data-theme='signal'] {
+        --slide-background: #1f3fd0;
+        --slide-ink: #ffffff;
+        --slide-accent: #ffd45c;
+    }
+
+    .slide[data-theme='ink'] {
+        --slide-background: #ffffff;
+        --slide-ink: #000000;
+        --slide-accent: #000000;
+        --slide-font: var(--font-poster);
+    }
+
+    .slide[data-theme='ocean'] {
+        --slide-background: #dff2f4;
+        --slide-ink: #07363f;
+        --slide-accent: #00667a;
+        --slide-font: var(--font-friendly);
+    }
+
+    .slide[data-theme='lavender'] {
+        --slide-background: #ebe7fb;
+        --slide-ink: #2a1f57;
+        --slide-accent: #5b3fc4;
+        --slide-font: var(--font-reading);
+    }
+
+    .slide[data-theme='candy'] {
+        --slide-background: #ffe1eb;
+        --slide-ink: #4a1033;
+        --slide-accent: #b0105c;
+        --slide-font: var(--font-friendly);
+    }
+
+    .slide[data-theme='poster'] {
+        --slide-background: #ffd400;
+        --slide-ink: #1a1a1a;
+        --slide-accent: #9c1006;
+        --slide-font: var(--font-poster);
+    }
+
+    .slide[data-theme='sunset'] {
+        --slide-background: #5a1a3f;
+        --slide-ink: #fff1e6;
+        --slide-accent: #ffb48c;
+        --slide-pattern: linear-gradient(160deg, #35123d, #8a2a45);
+    }
+
+    .slide[data-theme='blueprint'] {
+        --slide-background: #0f3d66;
+        --slide-ink: #f2f8ff;
+        --slide-accent: #9ad8ff;
+        --slide-font: var(--font-code);
+        --slide-pattern:
+            linear-gradient(rgb(255 255 255 / 0.1) 1px, transparent 1px) 0 0 /
+                2.5% 4.4444%,
+            linear-gradient(90deg, rgb(255 255 255 / 0.1) 1px, transparent 1px)
+                0 0 / 2.5% 4.4444%;
+    }
+
+    .slide[data-theme='chalkboard'] {
+        --slide-background: #23382f;
+        --slide-ink: #f4f3e8;
+        --slide-accent: #f7d774;
+        --slide-font: var(--font-friendly);
+        --slide-heading-font: var(--font-chalk);
+
+        /* Handwriting is drawn small, so match the size of the other fonts. */
+        h1,
+        h2,
+        h3,
+        .slide-heading-text {
+            font-size-adjust: 0.46;
+        }
+    }
+
+    .slide[data-theme='terminal'] {
+        --slide-background: #0c1210;
+        --slide-ink: #d3f5df;
+        --slide-accent: #5be38c;
+        --slide-font: var(--font-code);
+    }
+
+    .slide-title,
+    .slide-section,
+    .slide-quote,
+    .slide-prose {
+        display: flex;
+        min-height: 100%;
+        flex-direction: column;
+        padding: 88px 104px;
+        overflow-wrap: break-word;
+        white-space: pre-line;
+    }
+
+    .slide-title {
+        justify-content: flex-end;
+        gap: 28px;
+
+        h1 {
+            font-size: 104px;
+            font-weight: 700;
+            line-height: 1;
+            letter-spacing: -0.025em;
+        }
+
+        p {
+            font-size: 38px;
+            line-height: 1.35;
+        }
+    }
+
+    .slide-section {
+        justify-content: center;
+        gap: 24px;
+        background: var(--slide-accent);
+        color: var(--slide-background);
+
+        h1 {
+            font-size: 88px;
+            font-weight: 700;
+            line-height: 1.05;
+            letter-spacing: -0.02em;
+        }
+
+        p {
+            font-size: 34px;
+            line-height: 1.4;
+        }
+    }
+
+    .slide-quote {
+        justify-content: center;
+        gap: 40px;
+
+        blockquote {
+            font-size: 60px;
+            line-height: 1.25;
+            text-wrap: balance;
+        }
+
+        figcaption {
+            color: var(--slide-accent);
+            font-size: 32px;
+        }
+    }
+
+    .slide-split {
+        display: grid;
+        min-height: 100%;
+        grid-template-columns: 1fr 1fr;
+
+        > .slide-prose {
+            justify-content: center;
+            padding-right: 64px;
+        }
+
+        > img,
+        > .slide-image-gap {
+            width: 100%;
+            height: 720px;
+            object-fit: cover;
+        }
+
+        > .slide-image-gap {
+            background: color-mix(
+                in oklab,
+                var(--slide-ink) 12%,
+                var(--slide-background)
+            );
+        }
+    }
+
+    .slide-prose {
+        gap: 32px;
+        font-size: 36px;
+        line-height: 1.4;
+
+        h1 {
+            font-size: 68px;
+            font-weight: 700;
+            line-height: 1.08;
+            letter-spacing: -0.02em;
+        }
+
+        h2 {
+            font-size: 50px;
+            font-weight: 700;
+            line-height: 1.15;
+        }
+
+        h3 {
+            color: var(--slide-accent);
+            font-size: 38px;
+            font-weight: 700;
+        }
+
+        ul,
+        ol {
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+            padding-left: 44px;
+        }
+
+        ul {
+            list-style: disc;
+        }
+
+        ol {
+            list-style: decimal;
+        }
+
+        li::marker {
+            color: var(--slide-accent);
+        }
+
+        a {
+            color: var(--slide-accent);
+            text-decoration: underline;
+        }
+
+        blockquote {
+            border-left: 6px solid var(--slide-accent);
+            padding-left: 32px;
+        }
+
+        code {
+            font-family: ui-monospace, Menlo, monospace;
+            font-size: 0.85em;
+        }
+
+        pre {
+            background: color-mix(
+                in oklab,
+                var(--slide-ink) 9%,
+                var(--slide-background)
+            );
+            padding: 28px 32px;
+            font-size: 28px;
+            white-space: pre-wrap;
+        }
+
+        img {
+            max-width: 100%;
+            align-self: flex-start;
+        }
+    }
+}
+
+/* Items that appear one by one while presenting. */
+@media (prefers-reduced-motion: no-preference) {
+    .build-fade {
+        animation: build-fade 450ms ease-out both;
+    }
+
+    .build-rise {
+        animation: build-rise 450ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+
+    .build-zoom {
+        animation: build-zoom 400ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+}
+
+@keyframes build-fade {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes build-rise {
+    from {
+        opacity: 0;
+        translate: 0 60px;
+    }
+}
+
+@keyframes build-zoom {
+    from {
+        opacity: 0;
+        scale: 0.6;
+    }
+}
+
+/* Changing slides. Only the slide moves; the rest of the page stays put. */
+.live-slide {
+    view-transition-name: live-slide;
+}
+
+:root::view-transition-group(live-slide) {
+    overflow: clip;
+    animation-duration: 500ms;
+}
+
+::view-transition-old(live-slide),
+::view-transition-new(live-slide) {
+    animation-duration: 500ms;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
+}
+
+[data-transition='push']::view-transition-old(live-slide) {
+    animation-name: slide-out;
+}
+
+[data-transition='push']::view-transition-new(live-slide) {
+    animation-name: slide-in;
+}
+
+[data-transition='zoom']::view-transition-new(live-slide) {
+    animation-name: slide-zoom;
+}
+
+@keyframes slide-out {
+    to {
+        transform: translateX(calc(-100% * var(--slide-direction, 1)));
+    }
+}
+
+@keyframes slide-in {
+    from {
+        transform: translateX(calc(100% * var(--slide-direction, 1)));
+    }
+}
+
+@keyframes slide-zoom {
+    from {
+        opacity: 0;
+        transform: scale(0.7);
+    }
+}
+
+/* A small panel that opens from a button. */
+.menu-panel {
+    max-height: min(28rem, 80dvh);
+    overflow-y: auto;
+    border-radius: 0.75rem;
+    background: var(--color-mount);
+    padding: 0.75rem;
+    color: var(--color-ink);
+    box-shadow:
+        0 0 0 1px rgb(21 32 58 / 0.12),
+        0 18px 40px -16px rgb(21 32 58 / 0.5);
+
+    /* Without anchor support the browser centers the panel instead. */
+    @supports (position-area: block-end) {
+        inset: auto;
+        margin: 6px 0;
+        position-area: block-end span-inline-end;
+        position-try-fallbacks:
+            flip-block,
+            flip-inline,
+            flip-block flip-inline;
+    }
+}
+
+@media print {
+    @page {
+        size: 1280px 720px;
+        margin: 0;
+    }
+
+    .print-page {
+        break-after: page;
+        print-color-adjust: exact;
+        /* Keeps a slide that was made smaller from being split over pages. */
+        contain: strict;
+    }
+}
+
+/* Text while it is being typed; elsewhere the marker is part of the page. */
+.slide-line {
+    position: relative;
+}
+
+.slide-line[data-marker]::before {
+    content: attr(data-marker);
+    position: absolute;
+    left: 0;
+    color: var(--slide-accent);
+}
+
+.slide [contenteditable] ::selection,
+::highlight(selected-text) {
+    background-color: #1f3fd0;
+    color: #ffffff;
+    text-shadow: 0 0 1px #15203a;
+}
