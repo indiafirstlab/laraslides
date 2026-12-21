@@ -86,6 +86,8 @@ The first phone that opens the link becomes the remote. To use another one, choo
 
 While the app runs, other devices on your Wi-Fi can reach it. Only the computer it runs on can list, open or change presentations; a phone needs the code. The connection is not encrypted, so use a network you trust, and do not put the app on the public internet.
 
+If you find a security problem, please report it privately. [SECURITY.md](SECURITY.md) explains how.
+
 ## Work on the code
 
 Laraslides is built with Laravel, Inertia, React, Tailwind CSS and Laravel Reverb.
@@ -97,6 +99,10 @@ npm run types:check   # TypeScript
 ```
 
 The "Source code" links in the app use the address after `VITE_SOURCE_URL=` in `.env`. If you share your own version, put your address there and restart the app.
+
+## Contributing
+
+Help is welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to report a problem or change the code.
 
 ## Licence
 
