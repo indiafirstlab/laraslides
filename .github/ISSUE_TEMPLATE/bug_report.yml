@@ -1,0 +1,67 @@
+name: Report a problem
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Thank you for telling us. For a security problem, please use
+        [private reporting](https://github.com/indiafirstlab/laraslides/security/advisories/new)
+        instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Say what you expected, too. You can drop pictures here.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen again?
+      placeholder: |
+        1. Open a presentation
+        2. Choose Present
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where does it happen?
+      options:
+        - Making slides
+        - Uploading a PDF or PowerPoint file
+        - Presenting on the big screen
+        - The phone remote or connecting a phone
+        - Downloading a PowerPoint or PDF file
+        - Installing or starting the app
+        - Somewhere else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Laraslides version
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Computer and browser
+      placeholder: macOS, Chrome
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and browser
+      description: Only if the problem is with the remote.
+      placeholder: iPhone 15, Safari
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error messages
+      description: Copy any error from the terminal or the browser. Remove private details first.
+      render: text

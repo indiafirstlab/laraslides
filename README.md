@@ -5,6 +5,11 @@
 
 Make presentations in your browser, show them on a big screen, and control them with your phone over Wi-Fi. There is no app to install on the phone and no account to create.
 
+<p align="center">
+    <img src="public/screenshots/present.webp" alt="A slide on the big screen, with the presenter's buttons at the bottom" width="70%">
+    <img src="public/screenshots/remote.webp" alt="The phone remote, with the same slide, the speaker's notes and a large Next button" width="21.3%">
+</p>
+
 ## What it does
 
 - **Make slides** with text, shapes, icons, pictures, tables, charts, videos and animations. Start from a theme or from example slides.
@@ -14,6 +19,16 @@ Make presentations in your browser, show them on a big screen, and control them 
 - **Download** your slides as a PowerPoint or PDF file.
 
 Your presentations are saved on your own computer.
+
+## Screenshots
+
+**Make your slides**
+
+![The editor, with the list of slides on the left, the slide in the middle and its settings on the right](public/screenshots/editor.webp)
+
+**Start from a theme or from example slides**
+
+![The home page, with themes, example presentations and your own presentations](public/screenshots/home.webp)
 
 ## What you need
 
