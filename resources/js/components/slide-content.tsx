@@ -1,7 +1,9 @@
 import { SlideElement } from '@/components/slide-element';
 import type { SlideEdit, Visibility } from '@/components/slide-element';
 import { Markdown } from '@/lib/markdown';
-import { buildSteps, imageUrl } from '@/lib/slides';
+import { itemState } from '@/lib/animation';
+import { routeConnectors } from '@/lib/connectors';
+import { imageUrl } from '@/lib/slides';
 import type { CanvasContent, LayoutContent, Slide } from '@/types';
 
 function LayoutSlide({ content }: { content: LayoutContent }) {
@@ -67,21 +69,14 @@ function CanvasSlide({
     presentationId,
     step,
 }: Props & { content: CanvasContent }) {
-    const steps = step === undefined ? [] : buildSteps(slide);
-    const stepOf = (id: string, line: number | null) =>
-        steps.findIndex((item) => item.id === id && item.line === line);
     const visibility: Visibility | undefined =
         step === undefined
             ? undefined
-            : {
-                  isVisible: (id, line) => stepOf(id, line) < step,
-                  isNew: (id, line) =>
-                      step > 0 && stepOf(id, line) === step - 1,
-              };
+            : { stateOf: (id, line) => itemState(slide, step, id, line) };
 
     return (
         <div className="relative h-full overflow-x-clip">
-            {content.elements.map((element) => (
+            {routeConnectors(content.elements).map((element) => (
                 <SlideElement
                     key={element.id}
                     element={element}

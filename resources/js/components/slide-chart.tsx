@@ -1,4 +1,14 @@
-import type { ChartData } from '@/types';
+import type { ChartData, ChartType } from '@/types';
+
+export const chartTypes: { value: ChartType; label: string; short: string }[] =
+    [
+        { value: 'bar', label: 'Bar chart', short: 'Bar' },
+        { value: 'line', label: 'Line chart', short: 'Line' },
+        { value: 'pie', label: 'Pie chart', short: 'Pie' },
+        { value: 'doughnut', label: 'Doughnut chart', short: 'Doughnut' },
+        { value: 'funnel', label: 'Funnel chart', short: 'Funnel' },
+        { value: 'radar', label: 'Radar chart', short: 'Radar' },
+    ];
 
 /** More colors than this cannot be told apart. */
 export const MAX_SERIES = 8;
@@ -200,10 +210,13 @@ function Pie({
     data,
     width,
     height,
+    hole = 0,
 }: {
     data: ChartData;
     width: number;
     height: number;
+    /** The share of the radius left empty in the middle, for a doughnut. */
+    hole?: number;
 }) {
     const slices = data.labels.slice(0, MAX_SERIES).map((label, index) => ({
         label,
@@ -247,6 +260,26 @@ function Pie({
                     />
                 );
             })}
+            {hole > 0 && (
+                <>
+                    <circle
+                        cx={center.x}
+                        cy={center.y}
+                        r={radius * hole}
+                        fill="var(--chart-surface)"
+                    />
+                    <text
+                        x={center.x}
+                        y={center.y + FONT * 0.6}
+                        textAnchor="middle"
+                        fill="var(--chart-ink)"
+                        fontSize={FONT * 1.8}
+                        fontWeight={700}
+                    >
+                        {numbers.format(total)}
+                    </text>
+                </>
+            )}
             {slices.map(({ label, value }, index) => {
                 const y = center.y + (index - (slices.length - 1) / 2) * row;
                 const x = radius * 2 + 48;
@@ -276,6 +309,204 @@ function Pie({
             })}
         </>
     );
+}
+
+/** Steps that get narrower, widest first, as people drop out of a process. */
+function Funnel({
+    data,
+    width,
+    height,
+}: {
+    data: ChartData;
+    width: number;
+    height: number;
+}) {
+    const steps = data.labels.map((label, index) => ({
+        label,
+        value: Math.max(0, data.series[0]?.values[index] ?? 0),
+    }));
+    const largest = Math.max(...steps.map(({ value }) => value), 1);
+    const gap = 6;
+    const row = (height - gap * (steps.length - 1)) / Math.max(steps.length, 1);
+    const area = width * 0.62;
+    const middle = area / 2;
+    const widthOf = (value: number) => Math.max(area * (value / largest), 24);
+
+    return (
+        <>
+            {steps.map(({ label, value }, index) => {
+                const top = index * (row + gap);
+                const upper = widthOf(value);
+                const lower = widthOf(steps[index + 1]?.value ?? value * 0.8);
+                const first = steps[0].value || 1;
+
+                return (
+                    <g key={index}>
+                        <path
+                            d={`M${middle - upper / 2} ${top}H${middle + upper / 2}L${middle + lower / 2} ${top + row}H${middle - lower / 2}Z`}
+                            fill={seriesColor(index)}
+                        />
+                        <text
+                            x={middle}
+                            y={top + row / 2 + FONT * 0.35}
+                            textAnchor="middle"
+                            fill="var(--chart-surface)"
+                            fontWeight={700}
+                        >
+                            {numbers.format(value)}
+                        </text>
+                        <text
+                            x={area + 24}
+                            y={top + row / 2 + FONT * 0.35}
+                            fill="var(--chart-ink)"
+                        >
+                            <tspan fontWeight={700}>
+                                {Math.round((value / first) * 100)}%
+                            </tspan>{' '}
+                            {label}
+                        </text>
+                    </g>
+                );
+            })}
+        </>
+    );
+}
+
+/** One spoke for each label, and a shape for each series. */
+function Radar({
+    data,
+    width,
+    height,
+}: {
+    data: ChartData;
+    width: number;
+    height: number;
+}) {
+    const { labels, series } = data;
+    const top = series.length > 1 ? FONT * 2.6 : 0;
+    const radius = Math.max(
+        Math.min(width / 2 - FONT * 6, (height - top) / 2 - FONT * 1.4),
+        20,
+    );
+    const center = { x: width / 2, y: top + (height - top) / 2 };
+    const ticks = axisTicks(series.flatMap(({ values }) => values));
+    const high = ticks[ticks.length - 1] || 1;
+    const count = Math.max(labels.length, 3);
+    const pointAt = (index: number, share: number) => {
+        const angle = (index / count) * 2 * Math.PI - Math.PI / 2;
+
+        return {
+            x: center.x + radius * share * Math.cos(angle),
+            y: center.y + radius * share * Math.sin(angle),
+        };
+    };
+    const ring = (share: number) =>
+        Array.from({ length: count }, (_, index) => {
+            const point = pointAt(index, share);
+
+            return `${point.x},${point.y}`;
+        }).join(' ');
+
+    return (
+        <>
+            {series.length > 1 && (
+                <Legend names={series.map(({ name }) => name)} width={width} />
+            )}
+            {ticks.slice(1).map((tick) => (
+                <polygon
+                    key={tick}
+                    points={ring(tick / high)}
+                    fill="none"
+                    stroke="var(--chart-grid)"
+                />
+            ))}
+            {labels.map((label, index) => {
+                const end = pointAt(index, 1);
+                const outside = pointAt(index, 1.12);
+                const anchor =
+                    Math.abs(outside.x - center.x) < 4
+                        ? 'middle'
+                        : outside.x > center.x
+                          ? 'start'
+                          : 'end';
+
+                return (
+                    <g key={index}>
+                        <line
+                            x1={center.x}
+                            y1={center.y}
+                            x2={end.x}
+                            y2={end.y}
+                            stroke="var(--chart-grid)"
+                        />
+                        <text
+                            x={outside.x}
+                            y={outside.y + FONT * 0.35}
+                            textAnchor={anchor}
+                            fill="var(--chart-muted)"
+                        >
+                            {label}
+                        </text>
+                    </g>
+                );
+            })}
+            {series.map((item, position) => (
+                <polygon
+                    key={position}
+                    points={labels
+                        .map((_, index) => {
+                            const point = pointAt(
+                                index,
+                                Math.max(0, item.values[index] ?? 0) / high,
+                            );
+
+                            return `${point.x},${point.y}`;
+                        })
+                        .join(' ')}
+                    fill={seriesColor(position)}
+                    fillOpacity={0.25}
+                    stroke={seriesColor(position)}
+                    strokeWidth={4}
+                    strokeLinejoin="round"
+                />
+            ))}
+        </>
+    );
+}
+
+function ChartBody({
+    data,
+    width,
+    height,
+}: {
+    data: ChartData;
+    width: number;
+    height: number;
+}) {
+    const size = { width, height };
+
+    switch (data.type) {
+        case 'pie':
+            return <Pie data={data} {...size} />;
+        case 'doughnut':
+            return <Pie data={data} {...size} hole={0.58} />;
+        case 'funnel':
+            return <Funnel data={data} {...size} />;
+        case 'radar':
+            return <Radar data={data} {...size} />;
+        default:
+            return (
+                <>
+                    {data.series.length > 1 && (
+                        <Legend
+                            names={data.series.map(({ name }) => name)}
+                            width={width}
+                        />
+                    )}
+                    <Axes data={data} {...size} />
+                </>
+            );
+    }
 }
 
 export function SlideChart({
@@ -309,19 +540,7 @@ export function SlideChart({
             fontSize={FONT}
         >
             <g transform={`translate(${PADDING} ${PADDING})`}>
-                {data.type === 'pie' ? (
-                    <Pie data={chart} {...size} />
-                ) : (
-                    <>
-                        {series.length > 1 && (
-                            <Legend
-                                names={series.map(({ name }) => name)}
-                                width={size.width}
-                            />
-                        )}
-                        <Axes data={chart} {...size} />
-                    </>
-                )}
+                <ChartBody data={chart} {...size} />
             </g>
         </svg>
     );

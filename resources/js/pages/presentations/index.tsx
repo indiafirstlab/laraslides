@@ -5,15 +5,17 @@ import { Button, buttonClass } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { SlideView } from '@/components/slide-view';
 import { useNow } from '@/hooks/use-now';
+import { SlideSizeContext } from '@/hooks/use-slide-size';
 import { relativeTime } from '@/lib/relative-time';
-import { layoutSlide } from '@/lib/layouts';
-import { themes } from '@/lib/slides';
+import { fitSlide, layoutSlide } from '@/lib/layouts';
+import { aspects, slideSize, themes } from '@/lib/slides';
+import { cn } from '@/lib/utils';
 import { templates } from '@/lib/templates';
 import type { Template } from '@/lib/templates';
 import { store as storeImport } from '@/routes/imports';
 import { show as present } from '@/routes/live';
 import { destroy, edit, store } from '@/routes/presentations';
-import type { PresentationSummary, Slide, Theme } from '@/types';
+import type { AspectRatio, PresentationSummary, Slide, Theme } from '@/types';
 
 /** Search only helps once the presentations no longer fit in one glance. */
 const SEARCH_FROM = 7;
@@ -42,7 +44,7 @@ function Mount({
     now: number;
     onDelete: () => void;
 }) {
-    const { id, title, theme, status, first_slide, slides_count } =
+    const { id, title, theme, aspect, status, first_slide, slides_count } =
         presentation;
 
     return (
@@ -53,7 +55,9 @@ function Mount({
                     aria-label={`Edit ${title}`}
                     className="overflow-hidden rounded-sm ring-1 ring-ink/15 focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-cobalt"
                 >
-                    <SlideView slide={first_slide} theme={theme} />
+                    <SlideSizeContext value={slideSize(aspect)}>
+                        <SlideView slide={first_slide} theme={theme} />
+                    </SlideSizeContext>
                 </Link>
             ) : (
                 <div className="flex aspect-video items-center justify-center rounded-sm bg-room p-5 text-center text-sm text-pretty text-white">
@@ -116,8 +120,13 @@ export default function PresentationsIndex({
     const [isCreating, setIsCreating] = useState(false);
     const [isDropping, setIsDropping] = useState(false);
     const [search, setSearch] = useState('');
+    const [aspect, setAspect] = useState<AspectRatio>('16:9');
     const now = useNow(60_000);
-    const uploadForm = useForm<{ file: File | null }>({ file: null });
+    const uploadForm = useForm<{ file: File | null; editable: boolean }>({
+        file: null,
+        editable: true,
+    });
+    const [isEditableImport, setIsEditableImport] = useState(true);
     const isImporting = presentations.some(
         (presentation) => presentation.status === 'importing',
     );
@@ -148,7 +157,7 @@ export default function PresentationsIndex({
         }
 
         uploadForm.clearErrors();
-        uploadForm.transform(() => ({ file }));
+        uploadForm.transform(() => ({ file, editable: isEditableImport }));
         uploadForm.post(storeImport.url(), { preserveScroll: true });
     }
 
@@ -185,13 +194,16 @@ export default function PresentationsIndex({
     }
 
     function create(theme: Theme, template?: Template) {
+        const { height } = slideSize(aspect);
+        const slides = template ? template.slides() : [layoutSlide('title')];
+
         router.post(
             store.url(),
             {
                 theme,
-                ...(template
-                    ? { title: template.name, slides: template.slides() }
-                    : { slides: [layoutSlide('title')] }),
+                aspect,
+                ...(template && { title: template.name }),
+                slides: slides.map((slide) => fitSlide(slide, height)),
             } as never,
             {
                 onStart: () => setIsCreating(true),
@@ -232,16 +244,31 @@ export default function PresentationsIndex({
                                     upload(file);
                                 }}
                             />
-                            <Button
-                                variant="room"
-                                disabled={uploadForm.processing}
-                                onClick={() => fileRef.current?.click()}
-                            >
-                                <Icon name="upload" />
-                                {uploadForm.processing
-                                    ? `Uploading ${uploadForm.progress?.percentage ?? 0}%`
-                                    : 'Upload PDF or PowerPoint'}
-                            </Button>
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                                <label className="flex items-center gap-2 text-sm text-white/80">
+                                    <input
+                                        type="checkbox"
+                                        className="size-4 accent-lamp"
+                                        checked={isEditableImport}
+                                        onChange={(event) =>
+                                            setIsEditableImport(
+                                                event.target.checked,
+                                            )
+                                        }
+                                    />
+                                    Keep PowerPoint text editable
+                                </label>
+                                <Button
+                                    variant="room"
+                                    disabled={uploadForm.processing}
+                                    onClick={() => fileRef.current?.click()}
+                                >
+                                    <Icon name="upload" />
+                                    {uploadForm.processing
+                                        ? `Uploading ${uploadForm.progress?.percentage ?? 0}%`
+                                        : 'Upload PDF or PowerPoint'}
+                                </Button>
+                            </div>
                         </div>
                         {uploadForm.errors.file && (
                             <p
@@ -251,10 +278,36 @@ export default function PresentationsIndex({
                                 {uploadForm.errors.file}
                             </p>
                         )}
-                        <p className="text-white/80">
-                            Pick a theme to begin. You can change it at any
-                            time.
-                        </p>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <p className="text-white/80">
+                                Pick a theme to begin. You can change it at any
+                                time.
+                            </p>
+                            <fieldset className="flex flex-wrap items-center gap-1.5">
+                                <legend className="sr-only">Slide shape</legend>
+                                <span
+                                    aria-hidden="true"
+                                    className="pr-1 text-sm text-white/80"
+                                >
+                                    Slide shape
+                                </span>
+                                {aspects.map((option) => (
+                                    <button
+                                        key={option.value}
+                                        type="button"
+                                        aria-pressed={option.value === aspect}
+                                        className={cn(
+                                            'min-h-8 rounded-md px-2.5 text-sm ring-1 ring-white/30 hover:ring-white/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lamp',
+                                            option.value === aspect &&
+                                                'bg-lamp text-room ring-lamp',
+                                        )}
+                                        onClick={() => setAspect(option.value)}
+                                    >
+                                        {option.label}
+                                    </button>
+                                ))}
+                            </fieldset>
+                        </div>
                         <ul className="-mx-2 flex snap-x scroll-px-2 gap-3 overflow-x-auto px-2 pt-2 pb-3 sm:grid sm:grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] sm:overflow-visible">
                             {themes.map(({ value, label }) => (
                                 <li

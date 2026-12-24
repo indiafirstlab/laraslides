@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\AspectRatio;
 use App\Enums\SlideKind;
 use App\Enums\Theme;
 use App\Models\Presentation;
@@ -24,6 +25,7 @@ class UpdatePresentationRequest extends FormRequest
         return [
             'title' => ['required', 'string', 'max:200'],
             'theme' => ['required', Rule::enum(Theme::class)],
+            'aspect' => ['sometimes', 'required', Rule::enum(AspectRatio::class)],
             'slides' => ['present', 'list', 'max:500'],
             'slides.*.id' => [
                 'required',

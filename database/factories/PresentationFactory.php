@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\AspectRatio;
 use App\Enums\PresentationStatus;
 use App\Enums\Theme;
 use App\Models\Presentation;
@@ -22,6 +23,7 @@ class PresentationFactory extends Factory
         return [
             'title' => fake()->sentence(3),
             'theme' => Theme::Daylight,
+            'aspect' => AspectRatio::Wide,
             'status' => PresentationStatus::Ready,
         ];
     }

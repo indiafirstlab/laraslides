@@ -16,6 +16,8 @@ const shortcuts: { keys: string[]; label: string }[] = [
     { keys: ['←'], label: 'Previous slide' },
     { keys: ['↑', '↓'], label: 'Scroll a long slide' },
     { keys: ['G'], label: 'All slides' },
+    { keys: ['P'], label: 'Presenter view' },
+    { keys: ['A'], label: 'Audience questions' },
     { keys: ['F'], label: 'Full screen on or off' },
     { keys: ['Q'], label: 'This page' },
 ];
@@ -29,8 +31,11 @@ type Props = {
     /** Another phone may have used this code; only that one can come back. */
     isCodeUsed: boolean;
     remoteUrls: string[];
+    /** The link for people in the room to vote and ask questions. */
+    audienceUrl: string | undefined;
     onStart: () => void;
     onRestart: () => void;
+    onOpenPresenter: () => void;
 };
 
 function Step({ number, children }: { number: number; children: ReactNode }) {
@@ -56,8 +61,10 @@ export function SetupPanel({
     hasPhone,
     isCodeUsed,
     remoteUrls,
+    audienceUrl,
     onStart,
     onRestart,
+    onOpenPresenter,
 }: Props) {
     const { id, title, slides, theme } = presentation;
     const [remoteUrl, setRemoteUrl] = useState<string | undefined>(
@@ -104,7 +111,7 @@ export function SetupPanel({
                         <button
                             type="button"
                             aria-label={`${startLabel} in full screen`}
-                            className="group relative w-full max-w-[calc(46dvh*16/9)] min-w-0 overflow-hidden rounded-lg text-left ring-1 ring-white/25 hover:ring-2 hover:ring-lamp focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-lamp"
+                            className="group relative w-full max-w-[calc(46dvh*var(--slide-ratio,16/9))] min-w-0 overflow-hidden rounded-lg text-left ring-1 ring-white/25 hover:ring-2 hover:ring-lamp focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-lamp"
                             onClick={onStart}
                         >
                             <SlideView slide={slides[index]} theme={theme} />
@@ -170,6 +177,59 @@ export function SetupPanel({
                                 ))}
                             </dl>
                         </details>
+
+                        <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
+                            <section
+                                aria-labelledby="presenter-title"
+                                className="flex flex-col items-start gap-3 rounded-xl bg-white/8 p-5"
+                            >
+                                <h2
+                                    id="presenter-title"
+                                    className="font-display text-lg font-bold"
+                                >
+                                    Presenter view
+                                </h2>
+                                <p className="text-pretty text-white/80">
+                                    Your notes, the next slide and a timer in a
+                                    second window. Put it on your laptop screen
+                                    and this one on the projector.
+                                </p>
+                                <Button
+                                    variant="room"
+                                    onClick={onOpenPresenter}
+                                >
+                                    <Icon name="present" />
+                                    Open presenter view
+                                </Button>
+                            </section>
+                            {audienceUrl && (
+                                <section
+                                    aria-labelledby="audience-title"
+                                    className="flex gap-4 rounded-xl bg-white/8 p-5"
+                                >
+                                    <div className="flex flex-col gap-2">
+                                        <h2
+                                            id="audience-title"
+                                            className="font-display text-lg font-bold"
+                                        >
+                                            Polls and questions
+                                        </h2>
+                                        <p className="text-pretty text-white/80">
+                                            People on the same Wi-Fi scan this
+                                            code to vote in your polls and ask
+                                            questions. They cannot change
+                                            slides.
+                                        </p>
+                                    </div>
+                                    <div className="w-28 shrink-0 self-center rounded-md bg-white p-1.5">
+                                        <QrCode
+                                            value={audienceUrl}
+                                            label="QR code for the audience"
+                                        />
+                                    </div>
+                                </section>
+                            )}
+                        </div>
                     </div>
 
                     <section

@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { isLine } from '@/lib/shapes';
+import { isLine, isOutlineOnly } from '@/lib/shapes';
 import { clamp, colorCss, fonts } from '@/lib/slides';
 import type { CanvasElement, TextMark, TextStyle } from '@/types';
 
@@ -25,7 +25,9 @@ export function hasText(element: CanvasElement): boolean {
     return (
         element.type === 'text' ||
         element.type === 'table' ||
-        (element.type === 'shape' && !isLine(element.shape))
+        (element.type === 'shape' &&
+            !isLine(element.shape) &&
+            !isOutlineOnly(element.shape))
     );
 }
 
@@ -263,6 +265,23 @@ export function resizeText(
             style.size ? { ...style, size: clampSize(style.size + by) } : style,
         ),
         size: clampSize((element.size ?? 40) + by),
+    };
+}
+
+/** Make all text of an item larger or smaller by a factor. */
+export function scaleText(
+    element: CanvasElement,
+    factor: number,
+): CanvasElement {
+    const scaled = (size: number) => Math.max(6, Math.round(size * factor));
+
+    return {
+        ...updateMarks(element, (style) =>
+            style.size ? { ...style, size: scaled(style.size) } : style,
+        ),
+        ...(element.size !== undefined || element.text !== undefined
+            ? { size: scaled(element.size ?? 40) }
+            : {}),
     };
 }
 

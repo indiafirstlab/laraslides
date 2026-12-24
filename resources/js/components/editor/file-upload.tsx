@@ -14,6 +14,7 @@ type Props<Uploaded> = {
     error: string;
     variant?: ButtonVariant;
     disabled?: boolean;
+    title?: string;
     onUploaded: (uploaded: Uploaded) => void;
 };
 
@@ -25,6 +26,7 @@ export function FileUpload<Uploaded>({
     error,
     variant = 'secondary',
     disabled = false,
+    title,
     onUploaded,
 }: Props<Uploaded>) {
     const inputRef = useRef<HTMLInputElement>(null);
@@ -59,6 +61,7 @@ export function FileUpload<Uploaded>({
             <Button
                 variant={variant}
                 disabled={disabled || http.processing}
+                title={title}
                 onClick={() => inputRef.current?.click()}
             >
                 {http.processing

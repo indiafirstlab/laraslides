@@ -1,4 +1,5 @@
-import { createSlide } from '@/lib/slides';
+import { routeConnectors } from '@/lib/connectors';
+import { createSlide, SLIDE_HEIGHT } from '@/lib/slides';
 import type { CanvasContent, CanvasElement, Slide, SlideLayout } from '@/types';
 
 type Role = NonNullable<CanvasElement['role']>;
@@ -128,6 +129,55 @@ export const layouts: { value: SlideLayout; label: string; parts: Part[] }[] = [
     { value: 'blank', label: 'Blank', parts: [] },
 ];
 
+/**
+ * Move items made for one slide height onto a slide of another height. Items
+ * that cover the whole height keep doing so; the others keep their size and
+ * move so that their middle stays at the same share of the height.
+ */
+export function fitToHeight<Item extends Omit<CanvasElement, 'id'>>(
+    items: Item[],
+    from: number,
+    to: number,
+): Item[] {
+    if (from === to) {
+        return items;
+    }
+
+    return items.map((item) => {
+        if (item.y <= 0 && item.y + item.height >= from) {
+            return { ...item, y: 0, height: to };
+        }
+
+        const middle = ((item.y + item.height / 2) / from) * to;
+        const height = Math.min(item.height, to);
+
+        return {
+            ...item,
+            height,
+            y: Math.round(
+                Math.min(Math.max(0, middle - height / 2), to - height),
+            ),
+        };
+    });
+}
+
+/** A slide made for 16:9 that fits a slide of the given height. */
+export function fitSlide(
+    slide: Slide,
+    height: number,
+    from = SLIDE_HEIGHT,
+): Slide {
+    return slide.kind === 'canvas'
+        ? {
+              ...slide,
+              content: {
+                  ...slide.content,
+                  elements: fitToHeight(slide.content.elements, from, height),
+              },
+          }
+        : slide;
+}
+
 function hasContent(element: CanvasElement): boolean {
     return element.type === 'image'
         ? Boolean(element.image)
@@ -138,8 +188,13 @@ function hasContent(element: CanvasElement): boolean {
 export function applyLayout(
     content: CanvasContent,
     layout: SlideLayout,
+    height = SLIDE_HEIGHT,
 ): CanvasContent {
-    const parts = layouts.find(({ value }) => value === layout)?.parts ?? [];
+    const parts = fitToHeight(
+        layouts.find(({ value }) => value === layout)?.parts ?? [],
+        SLIDE_HEIGHT,
+        height,
+    );
     const isPart = (element: CanvasElement) =>
         parts.some(({ role }) => role === element.role);
     const arranged = parts.map((part): CanvasElement => {
@@ -251,6 +306,16 @@ export function toEditable(slide: Slide): Slide {
                 ),
             },
         };
+    }
+
+    // Connectors that were stored without their line, such as in the
+    // examples, are drawn between their items.
+    if (slide.kind === 'canvas') {
+        const elements = routeConnectors(slide.content.elements);
+
+        return elements === slide.content.elements
+            ? slide
+            : { ...slide, content: { ...slide.content, elements } };
     }
 
     return slide;

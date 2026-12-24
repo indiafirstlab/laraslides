@@ -1,4 +1,5 @@
-import { clamp, SLIDE_HEIGHT, SLIDE_WIDTH } from '@/lib/slides';
+import { clamp, slideSize } from '@/lib/slides';
+import type { SlideSize } from '@/lib/slides';
 import type { CanvasElement } from '@/types';
 
 export type Frame = Pick<CanvasElement, 'x' | 'y' | 'width' | 'height'>;
@@ -9,13 +10,14 @@ export function moveTo<Item extends Frame>(
     item: Item,
     x: number,
     y: number,
+    size: SlideSize = slideSize(),
 ): Item {
     return {
         ...item,
-        x: Math.round(clamp(x, -item.width / 2, SLIDE_WIDTH - item.width / 2)),
+        x: Math.round(clamp(x, -item.width / 2, size.width - item.width / 2)),
         // Items below the slide would make it scroll while presenting.
         y: Math.round(
-            clamp(y, -item.height / 2, Math.max(0, SLIDE_HEIGHT - item.height)),
+            clamp(y, -item.height / 2, Math.max(0, size.height - item.height)),
         ),
     };
 }
@@ -38,9 +40,10 @@ export function moveAll<Item extends Frame>(
     items: Item[],
     deltaX: number,
     deltaY: number,
+    size: SlideSize = slideSize(),
 ): Item[] {
     const group = bounds(items);
-    const moved = moveTo(group, group.x + deltaX, group.y + deltaY);
+    const moved = moveTo(group, group.x + deltaX, group.y + deltaY, size);
 
     return items.map((item) => ({
         ...item,
@@ -74,6 +77,28 @@ export function alignAll<Item extends Frame>(
                 return { ...item, y: group.y + spareY };
         }
     });
+}
+
+/** Where an item goes to line up with an edge or the middle of the slide. */
+export function alignToSlide(
+    item: Frame,
+    edge: Edge,
+    size: SlideSize = slideSize(),
+): Pick<Frame, 'x'> | Pick<Frame, 'y'> {
+    switch (edge) {
+        case 'left':
+            return { x: 0 };
+        case 'center':
+            return { x: Math.round((size.width - item.width) / 2) };
+        case 'right':
+            return { x: size.width - item.width };
+        case 'top':
+            return { y: 0 };
+        case 'middle':
+            return { y: Math.round((size.height - item.height) / 2) };
+        case 'bottom':
+            return { y: size.height - item.height };
+    }
 }
 
 /** Make the gaps between items equal; the outer two stay where they are. */

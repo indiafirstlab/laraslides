@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AspectRatio;
 use App\Enums\Theme;
 use App\Models\Presentation;
 use App\Models\Slide;
@@ -51,6 +52,33 @@ it('starts a presentation in the chosen theme', function () {
 
     expect(Presentation::sole()->theme)->toBe(Theme::Poster);
 });
+
+it('starts a wide presentation unless another slide shape is chosen', function () {
+    $this->post(route('presentations.store'))->assertRedirect();
+    $this->post(route('presentations.store'), ['aspect' => '9:16'])->assertRedirect();
+
+    expect(Presentation::query()->oldest('id')->pluck('aspect')->all())
+        ->toBe([AspectRatio::Wide, AspectRatio::Portrait]);
+});
+
+it('does not create a presentation in an unknown slide shape', function () {
+    $this->post(route('presentations.store'), ['aspect' => '2:1'])->assertSessionHasErrors('aspect');
+
+    expect(Presentation::count())->toBe(0);
+});
+
+it('saves every slide shape', function (AspectRatio $aspect) {
+    $presentation = Presentation::factory()->create();
+
+    $this->putJson(route('presentations.update', $presentation), [
+        'title' => 'Title',
+        'theme' => 'daylight',
+        'aspect' => $aspect->value,
+        'slides' => [],
+    ])->assertNoContent();
+
+    expect($presentation->fresh()->aspect)->toBe($aspect);
+})->with(AspectRatio::cases());
 
 it('does not create a presentation in an unknown theme', function () {
     $this->post(route('presentations.store'), ['theme' => 'neon'])->assertSessionHasErrors('theme');
@@ -156,6 +184,7 @@ it('rejects invalid deck details', function (array $changes, string $field) {
 })->with([
     'no title' => [['title' => ''], 'title'],
     'unknown theme' => [['theme' => 'neon'], 'theme'],
+    'unknown slide shape' => [['aspect' => '21:9'], 'aspect'],
     'unknown slide kind' => [fn () => ['slides' => [slidePayload(['kind' => 'video'])]], 'slides.0.kind'],
 ]);
 

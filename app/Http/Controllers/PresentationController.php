@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ConvertVideoToMp4;
 use App\Actions\SyncSlides;
+use App\Enums\AspectRatio;
 use App\Enums\SlideKind;
 use App\Enums\Theme;
 use App\Http\Requests\StorePresentationRequest;
@@ -29,7 +31,7 @@ class PresentationController extends Controller
                 ->latest('id')
                 ->get()
                 ->map(fn (Presentation $presentation): array => [
-                    ...$presentation->only(['id', 'title', 'theme', 'status', 'import_error', 'slides_count', 'updated_at']),
+                    ...$presentation->only(['id', 'title', 'theme', 'aspect', 'status', 'import_error', 'slides_count', 'updated_at']),
                     'first_slide' => $presentation->firstSlide,
                 ]),
         ]);
@@ -44,6 +46,7 @@ class PresentationController extends Controller
             $presentation = Presentation::create([
                 'title' => $request->validated('title', 'Untitled presentation'),
                 'theme' => $request->enum('theme', Theme::class) ?? Theme::Daylight,
+                'aspect' => $request->enum('aspect', AspectRatio::class) ?? AspectRatio::Wide,
             ]);
 
             $syncSlides->handle($presentation, $request->validated('slides', [[
@@ -65,19 +68,21 @@ class PresentationController extends Controller
     {
         return Inertia::render('presentations/print', [
             'presentation' => [
-                ...$presentation->only(['id', 'title', 'theme']),
+                ...$presentation->only(['id', 'title', 'theme', 'aspect']),
                 'slides' => $presentation->slides,
             ],
         ]);
     }
 
-    public function edit(Presentation $presentation): InertiaResponse
+    public function edit(Presentation $presentation, ConvertVideoToMp4 $convertVideoToMp4): InertiaResponse
     {
         return Inertia::render('presentations/edit', [
             'presentation' => [
-                ...$presentation->only(['id', 'title', 'theme']),
+                ...$presentation->only(['id', 'title', 'theme', 'aspect']),
                 'slides' => $presentation->slides,
             ],
+            'diagrams' => $presentation->diagrams,
+            'canMakeMp4' => $convertVideoToMp4->binary() !== null,
         ]);
     }
 
@@ -87,7 +92,7 @@ class PresentationController extends Controller
     public function update(UpdatePresentationRequest $request, Presentation $presentation, SyncSlides $syncSlides): Response
     {
         DB::transaction(function () use ($request, $presentation, $syncSlides): void {
-            $presentation->update($request->safe()->only(['title', 'theme']));
+            $presentation->update($request->safe()->only(['title', 'theme', 'aspect']));
             $syncSlides->handle($presentation, $request->validated('slides'));
             $presentation->touch();
         });

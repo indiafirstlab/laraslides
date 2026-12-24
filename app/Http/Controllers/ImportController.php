@@ -27,7 +27,7 @@ class ImportController extends Controller
             'status' => PresentationStatus::Importing,
         ]);
 
-        ImportPresentation::dispatch($presentation, $path);
+        ImportPresentation::dispatch($presentation, $path, $extension === 'pptx' && $request->boolean('editable'));
 
         return to_route('home');
     }

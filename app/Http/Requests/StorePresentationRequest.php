@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\AspectRatio;
 use App\Enums\SlideKind;
 use App\Enums\Theme;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -20,6 +21,7 @@ class StorePresentationRequest extends FormRequest
         return [
             'title' => ['sometimes', 'required', 'string', 'max:200'],
             'theme' => ['nullable', Rule::enum(Theme::class)],
+            'aspect' => ['nullable', Rule::enum(AspectRatio::class)],
             'slides' => ['sometimes', 'required', 'list', 'max:500'],
             'slides.*.id' => ['required', 'uuid', 'distinct', Rule::unique('slides', 'id')],
             'slides.*.kind' => ['required', Rule::enum(SlideKind::class)],

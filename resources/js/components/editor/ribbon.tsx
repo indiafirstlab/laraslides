@@ -3,16 +3,26 @@ import type { ReactNode } from 'react';
 import { Button } from '@/components/button';
 import { ColorPicker } from '@/components/editor/color-picker';
 import { FileUpload } from '@/components/editor/file-upload';
+import { IconPicker } from '@/components/editor/icon-picker';
 import { Menu } from '@/components/editor/menu';
+import { chartTypes } from '@/components/slide-chart';
 import { focusText } from '@/components/text-editor';
 import { Icon } from '@/components/icon';
 import type { IconName } from '@/components/icon';
 import { hasText, readStyle } from '@/lib/rich-text';
 import type { TextRange } from '@/lib/rich-text';
-import { shapePath, shapes, slideIcons, isLine } from '@/lib/shapes';
+import {
+    isLine,
+    isOutlineOnly,
+    shapeDetails,
+    shapeGroups,
+    shapePath,
+    shapes,
+} from '@/lib/shapes';
 import { colorCss, fonts, youtubeId } from '@/lib/slides';
 import { cn } from '@/lib/utils';
 import { store as storeImage } from '@/routes/presentations/images';
+import { store as storeAudio } from '@/routes/presentations/audio';
 import { store as storeVideo } from '@/routes/presentations/videos';
 import type {
     CanvasElement,
@@ -20,18 +30,13 @@ import type {
     FontName,
     ShapeName,
     Theme,
+    UploadedAudio,
     UploadedImage,
     UploadedVideo,
 } from '@/types';
 
 export type NewElement = Omit<CanvasElement, 'id' | 'x' | 'y'> &
     Partial<Pick<CanvasElement, 'x' | 'y'>>;
-
-const chartTypes: { value: ChartData['type']; label: string }[] = [
-    { value: 'bar', label: 'Bar chart' },
-    { value: 'line', label: 'Line chart' },
-    { value: 'pie', label: 'Pie chart' },
-];
 
 /** A starting size that fits on the slide. */
 export function pictureElement({
@@ -49,34 +54,257 @@ export function pictureElement({
     };
 }
 
+/** Starting sizes that suit a shape, as wide and as tall. */
+const shapeSizes: Partial<Record<ShapeName, [number, number]>> = {
+    arrow: [320, 180],
+    'left-arrow': [320, 180],
+    'notched-arrow': [320, 180],
+    'double-arrow': [360, 160],
+    'up-arrow': [180, 300],
+    'down-arrow': [180, 300],
+    'up-down-arrow': [160, 320],
+    step: [320, 140],
+    chevron: [280, 160],
+    callout: [320, 180],
+    'rect-callout': [320, 180],
+    'oval-callout': [320, 200],
+    note: [240, 220],
+    swimlane: [360, 420],
+    class: [280, 240],
+    package: [300, 220],
+    component: [300, 180],
+    folder: [260, 200],
+    actor: [90, 170],
+    'brace-left': [50, 240],
+    'brace-right': [50, 240],
+    'bracket-left': [40, 240],
+    'bracket-right': [40, 240],
+    'summing-junction': [140, 140],
+    or: [140, 140],
+    merge: [200, 160],
+    'off-page': [160, 180],
+};
+
 function newShape(shape: ShapeName): NewElement {
-    return isLine(shape)
-        ? { type: 'shape', shape, width: 400, height: 40, fill: 'ink' }
-        : {
-              type: 'shape',
-              shape,
-              width: shape === 'arrow' || shape === 'callout' ? 320 : 240,
-              height: shape === 'arrow' || shape === 'callout' ? 180 : 240,
-              fill: 'accent',
-              color: 'background',
-              size: 32,
-              align: 'center',
-              valign: 'middle',
-          };
+    if (isLine(shape)) {
+        return { type: 'shape', shape, width: 400, height: 40, fill: 'ink' };
+    }
+
+    const group = shapes.find(({ value }) => value === shape)?.group;
+    const [width, height] =
+        shapeSizes[shape] ?? (group === 'Flowchart' ? [260, 150] : [240, 240]);
+
+    if (isOutlineOnly(shape)) {
+        return { type: 'shape', shape, width, height, fill: 'ink' };
+    }
+
+    // Containers hold their name at the top, above what goes inside.
+    const isContainer = shape === 'swimlane' || shape === 'class';
+
+    return {
+        type: 'shape',
+        shape,
+        width,
+        height,
+        fill: isContainer || shape === 'note' ? 'background' : 'accent',
+        outline: isContainer || shape === 'note' ? 'ink' : undefined,
+        outlineWidth: isContainer || shape === 'note' ? 3 : undefined,
+        color: isContainer || shape === 'note' ? 'ink' : 'background',
+        size: isContainer ? 28 : 32,
+        align: 'center',
+        valign: isContainer ? 'top' : 'middle',
+    };
+}
+
+/** A small drawing of a shape, at the shape's own proportions. */
+function ShapeThumbnail({ shape }: { shape: ShapeName }) {
+    const item = newShape(shape);
+    const scale = Math.min(32 / item.width, 28 / item.height);
+    const [width, height] = isLine(shape)
+        ? [32, 28]
+        : [item.width * scale, item.height * scale];
+    const left = (32 - width) / 2;
+    const top = (28 - height) / 2;
+    const details = shapeDetails(shape, width, height);
+
+    return (
+        <svg
+            aria-hidden="true"
+            viewBox={`${-2 - left} ${-2 - top} 36 32`}
+            className="h-8 w-9 fill-none stroke-current stroke-2"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+        >
+            <path d={shapePath(shape, width, height)} />
+            {details && <path d={details} strokeWidth={1.25} />}
+        </svg>
+    );
+}
+
+/** All shapes in groups, as in draw.io, with a search. */
+function ShapePicker({ onPick }: { onPick: (shape: ShapeName) => void }) {
+    const [search, setSearch] = useState('');
+    const words = search.trim().toLowerCase();
+    const found = shapes.filter(
+        ({ label, group }) =>
+            !words ||
+            label.toLowerCase().includes(words) ||
+            group.toLowerCase().includes(words),
+    );
+
+    return (
+        <div className="flex w-[22rem] flex-col gap-2">
+            <input
+                type="search"
+                aria-label="Search shapes"
+                placeholder="Search shapes"
+                className="field"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+            />
+            <div className="flex max-h-[min(28rem,65dvh)] flex-col gap-2 overflow-y-auto pr-1">
+                {shapeGroups.map((group) => {
+                    const inGroup = found.filter(
+                        (shape) => shape.group === group,
+                    );
+
+                    return (
+                        inGroup.length > 0 && (
+                            <section key={group}>
+                                <h3 className="px-1 pb-1 text-xs font-bold tracking-wide text-muted uppercase">
+                                    {group}
+                                </h3>
+                                <div className="grid grid-cols-6 gap-1">
+                                    {inGroup.map((shape) => (
+                                        <button
+                                            key={shape.value}
+                                            type="button"
+                                            title={shape.label}
+                                            aria-label={shape.label}
+                                            className="flex size-12 items-center justify-center rounded-md hover:bg-ink/8 focus-visible:outline-2 focus-visible:outline-cobalt"
+                                            onClick={() => onPick(shape.value)}
+                                        >
+                                            <ShapeThumbnail
+                                                shape={shape.value}
+                                            />
+                                        </button>
+                                    ))}
+                                </div>
+                            </section>
+                        )
+                    );
+                })}
+                {found.length === 0 && (
+                    <p className="p-2 text-sm text-muted">
+                        No shape is called that.
+                    </p>
+                )}
+            </div>
+        </div>
+    );
 }
 
 function newChart(type: ChartData['type']): NewElement {
+    const samples: Partial<Record<ChartData['type'], ChartData>> = {
+        funnel: {
+            type,
+            labels: ['Visited', 'Signed up', 'Tried it', 'Bought'],
+            series: [{ name: 'People', values: [1000, 420, 180, 64] }],
+        },
+        radar: {
+            type,
+            labels: ['Speed', 'Price', 'Quality', 'Support', 'Design'],
+            series: [
+                { name: 'Us', values: [8, 6, 9, 7, 8] },
+                { name: 'Others', values: [6, 8, 6, 5, 5] },
+            ],
+        },
+    };
+
     return {
         type: 'chart',
         width: 760,
         height: 440,
-        chart: {
+        chart: samples[type] ?? {
             type,
             labels: ['First', 'Second', 'Third', 'Fourth'],
             series: [{ name: 'Numbers', values: [4, 7, 5, 9] }],
         },
     };
 }
+
+/** Ready-made items that show numbers at a glance. */
+const dataItems: { label: string; item: NewElement }[] = [
+    {
+        label: 'Key number card',
+        item: {
+            type: 'kpi',
+            width: 340,
+            height: 220,
+            size: 28,
+            kpi: {
+                value: '$1.2M',
+                label: 'Sales this year',
+                change: '+12% on last year',
+                trend: 'up',
+            },
+        },
+    },
+    {
+        label: 'Progress bar',
+        item: {
+            type: 'progress',
+            width: 640,
+            height: 90,
+            size: 28,
+            progress: { value: 65, style: 'bar', label: 'Done' },
+        },
+    },
+    {
+        label: 'Progress ring',
+        item: {
+            type: 'progress',
+            width: 260,
+            height: 260,
+            progress: { value: 72, style: 'ring', label: 'Done' },
+        },
+    },
+    {
+        label: 'Progress in steps',
+        item: {
+            type: 'progress',
+            width: 640,
+            height: 100,
+            size: 28,
+            progress: { value: 40, style: 'steps', label: 'Step 4 of 10' },
+        },
+    },
+    {
+        label: 'Icon chart',
+        item: {
+            type: 'pictogram',
+            width: 600,
+            height: 200,
+            pictogram: {
+                icon: 'Person',
+                total: 10,
+                filled: 7,
+                label: 'people use it every day',
+            },
+        },
+    },
+];
+
+const newPoll: NewElement = {
+    type: 'poll',
+    width: 960,
+    height: 440,
+    size: 30,
+    poll: {
+        question: 'What should we do first?',
+        options: ['First idea', 'Second idea', 'Third idea'],
+    },
+};
 
 const newTable: NewElement = {
     type: 'table',
@@ -201,7 +429,11 @@ function VideoMenu({
 type Props = {
     presentationId: number;
     theme: Theme;
-    canInsert: boolean;
+    /**
+     * What can be added: everything on a free slide, only what text can
+     * hold on a markdown slide, or nothing when there is no slide.
+     */
+    insertMode: 'all' | 'markdown' | 'none';
     selected: CanvasElement[];
     /** The selected letters, when only those change. */
     range: TextRange | null;
@@ -212,13 +444,15 @@ type Props = {
     onInsert: (element: NewElement) => void;
     onFormat: (changes: Partial<CanvasElement>) => void;
     onResizeText: (by: number) => void;
+    /** Connectors, database tables and big diagrams. */
+    diagramMenu?: ReactNode;
 };
 
 /** The bar with everything that can be added and how text looks. */
 export function Ribbon({
     presentationId,
     theme,
-    canInsert,
+    insertMode,
     selected,
     range,
     canUndo,
@@ -228,7 +462,15 @@ export function Ribbon({
     onInsert,
     onFormat,
     onResizeText,
+    diagramMenu,
 }: Props) {
+    const canInsert = insertMode === 'all';
+    // Markdown can hold pictures, icons and tables, but not the rest.
+    const canInsertInText = insertMode !== 'none';
+    const onlyOnFreeSlides =
+        insertMode === 'markdown'
+            ? 'A markdown slide holds text, pictures, icons and tables. Use a blank slide for this.'
+            : undefined;
     const texts = selected.filter(hasText);
     const text = texts[0];
     const styles = texts.map((element) => readStyle(element, range));
@@ -262,7 +504,7 @@ export function Ribbon({
             <Button
                 variant="quiet"
                 className="px-2.5"
-                title="Text"
+                title={onlyOnFreeSlides ?? 'Text'}
                 disabled={!canInsert}
                 onClick={() =>
                     onInsert({
@@ -281,96 +523,53 @@ export function Ribbon({
                 label={<MenuLabel icon="shapes">Shape</MenuLabel>}
                 name="Shape"
                 disabled={!canInsert}
+                title={onlyOnFreeSlides}
             >
                 {(close) => (
-                    <div className="grid grid-cols-5 gap-1">
-                        {shapes.map((shape) => (
-                            <button
-                                key={shape.value}
-                                type="button"
-                                title={shape.label}
-                                aria-label={shape.label}
-                                className="flex size-12 items-center justify-center rounded-md hover:bg-ink/8 focus-visible:outline-2 focus-visible:outline-cobalt"
-                                onClick={() => {
-                                    onInsert(newShape(shape.value));
-                                    close();
-                                }}
-                            >
-                                <svg
-                                    aria-hidden="true"
-                                    viewBox="-2 -2 36 32"
-                                    className="h-8 w-9 fill-none stroke-current stroke-2"
-                                    strokeLinejoin="round"
-                                    strokeLinecap="round"
-                                >
-                                    <path
-                                        d={shapePath(
-                                            shape.value,
-                                            32,
-                                            shape.value === 'callout' ? 22 : 28,
-                                        )}
-                                    />
-                                </svg>
-                            </button>
-                        ))}
-                    </div>
+                    <ShapePicker
+                        onPick={(shape) => {
+                            onInsert(newShape(shape));
+                            close();
+                        }}
+                    />
                 )}
             </Menu>
+            {diagramMenu}
             <FileUpload<UploadedImage>
                 field="image"
                 url={storeImage.url(presentationId)}
                 accept="image/jpeg,image/png,image/gif,image/webp"
                 label={<MenuLabel icon="picture">Picture</MenuLabel>}
                 variant="quiet"
-                disabled={!canInsert}
+                disabled={!canInsertInText}
                 error="The picture was not uploaded. Use a JPG, PNG, GIF or WebP smaller than 20 MB."
                 onUploaded={(image) => onInsert(pictureElement(image))}
             />
             <Menu
                 label={<MenuLabel icon="star">Icon</MenuLabel>}
                 name="Icon"
-                disabled={!canInsert}
+                disabled={!canInsertInText}
             >
                 {(close) => (
-                    <div className="grid grid-cols-6 gap-1">
-                        {Object.entries(slideIcons).map(([name, path]) => (
-                            <button
-                                key={name}
-                                type="button"
-                                title={name}
-                                aria-label={name}
-                                className="flex size-11 items-center justify-center rounded-md hover:bg-ink/8 focus-visible:outline-2 focus-visible:outline-cobalt"
-                                onClick={() => {
-                                    onInsert({
-                                        type: 'icon',
-                                        icon: name,
-                                        width: 160,
-                                        height: 160,
-                                        color: 'accent',
-                                    });
-                                    close();
-                                }}
-                            >
-                                <svg
-                                    aria-hidden="true"
-                                    viewBox="0 0 24 24"
-                                    className="size-7 fill-none stroke-current"
-                                    strokeWidth={1.75}
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                >
-                                    <path d={path} />
-                                </svg>
-                            </button>
-                        ))}
-                    </div>
+                    <IconPicker
+                        onPick={(name) => {
+                            onInsert({
+                                type: 'icon',
+                                icon: name,
+                                width: 160,
+                                height: 160,
+                                color: 'accent',
+                            });
+                            close();
+                        }}
+                    />
                 )}
             </Menu>
             <Button
                 variant="quiet"
                 className="px-2.5"
                 title="Table"
-                disabled={!canInsert}
+                disabled={!canInsertInText}
                 onClick={() => onInsert(newTable)}
             >
                 <MenuLabel icon="table">Table</MenuLabel>
@@ -379,6 +578,7 @@ export function Ribbon({
                 label={<MenuLabel icon="chart">Chart</MenuLabel>}
                 name="Chart"
                 disabled={!canInsert}
+                title={onlyOnFreeSlides}
             >
                 {(close) => (
                     <div className="flex flex-col">
@@ -399,9 +599,43 @@ export function Ribbon({
                 )}
             </Menu>
             <Menu
+                label={<MenuLabel icon="gauge">Data</MenuLabel>}
+                name="Data"
+                disabled={!canInsert}
+                title={onlyOnFreeSlides}
+            >
+                {(close) => (
+                    <div className="flex flex-col">
+                        {dataItems.map(({ label, item }) => (
+                            <Button
+                                key={label}
+                                variant="quiet"
+                                className="justify-start"
+                                onClick={() => {
+                                    onInsert(item);
+                                    close();
+                                }}
+                            >
+                                {label}
+                            </Button>
+                        ))}
+                    </div>
+                )}
+            </Menu>
+            <Button
+                variant="quiet"
+                className="px-2.5"
+                title={onlyOnFreeSlides ?? 'Audience poll'}
+                disabled={!canInsert}
+                onClick={() => onInsert(newPoll)}
+            >
+                <MenuLabel icon="poll">Poll</MenuLabel>
+            </Button>
+            <Menu
                 label={<MenuLabel icon="video">Video</MenuLabel>}
                 name="Video"
                 disabled={!canInsert}
+                title={onlyOnFreeSlides}
             >
                 {(close) => (
                     <VideoMenu
@@ -411,6 +645,24 @@ export function Ribbon({
                     />
                 )}
             </Menu>
+            <FileUpload<UploadedAudio>
+                field="audio"
+                url={storeAudio.url(presentationId)}
+                accept="audio/mpeg,audio/mp4,audio/x-m4a,audio/ogg,audio/wav,.mp3,.m4a,.ogg,.wav"
+                label={<MenuLabel icon="music">Sound</MenuLabel>}
+                variant="quiet"
+                disabled={!canInsert}
+                title={onlyOnFreeSlides}
+                error="The sound was not uploaded. Use an MP3, M4A, OGG or WAV file smaller than 50 MB."
+                onUploaded={({ name }) =>
+                    onInsert({
+                        type: 'audio',
+                        width: 420,
+                        height: 64,
+                        audio: name,
+                    })
+                }
+            />
 
             {text && (
                 <>

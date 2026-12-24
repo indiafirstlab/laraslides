@@ -3,7 +3,9 @@
 namespace App\Jobs;
 
 use App\Actions\ConvertDocumentToImages;
+use App\Actions\ReadPowerPointSlides;
 use App\Actions\ReadSpeakerNotes;
+use App\Enums\AspectRatio;
 use App\Enums\PresentationStatus;
 use App\Enums\SlideKind;
 use App\Exceptions\DocumentConversionException;
@@ -29,7 +31,7 @@ class ImportPresentation implements ShouldQueue
     /**
      * Create a new job instance.
      */
-    public function __construct(public Presentation $presentation, public string $documentPath)
+    public function __construct(public Presentation $presentation, public string $documentPath, public bool $editable = false)
     {
         //
     }
@@ -39,10 +41,16 @@ class ImportPresentation implements ShouldQueue
      *
      * @throws DocumentConversionException|Throwable
      */
-    public function handle(ConvertDocumentToImages $convert, ReadSpeakerNotes $readNotes): void
+    public function handle(ConvertDocumentToImages $convert, ReadSpeakerNotes $readNotes, ReadPowerPointSlides $readSlides): void
     {
         $document = Storage::disk('local')->path($this->documentPath);
         $workingDirectory = $this->workingDirectory();
+
+        if ($this->editable) {
+            $this->importEditable($readSlides->handle($document, $this->presentation), $readNotes->handle($document));
+
+            return;
+        }
 
         $images = $convert->handle($document, $workingDirectory);
         $notes = str_ends_with($document, '.pptx') ? $readNotes->handle($document) : [];
@@ -69,6 +77,34 @@ class ImportPresentation implements ShouldQueue
         DB::transaction(function () use ($slides): void {
             $this->presentation->slides()->createMany($slides);
             $this->presentation->update(['status' => PresentationStatus::Ready]);
+        });
+
+        $this->cleanUp();
+    }
+
+    /**
+     * Save slides with text, shapes and pictures that can be changed.
+     *
+     * @param  array{aspect: AspectRatio, slides: list<array<string, mixed>>}  $read
+     * @param  list<string>  $notes
+     */
+    private function importEditable(array $read, array $notes): void
+    {
+        $hasMatchingNotes = count($notes) === count($read['slides']);
+        $slides = [];
+
+        foreach ($read['slides'] as $position => $content) {
+            $slides[] = [
+                'position' => $position,
+                'kind' => SlideKind::Canvas,
+                'content' => $content,
+                'notes' => $hasMatchingNotes ? $notes[$position] : null,
+            ];
+        }
+
+        DB::transaction(function () use ($slides, $read): void {
+            $this->presentation->slides()->createMany($slides);
+            $this->presentation->update(['status' => PresentationStatus::Ready, 'aspect' => $read['aspect']]);
         });
 
         $this->cleanUp();

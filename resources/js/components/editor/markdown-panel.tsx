@@ -44,6 +44,13 @@ export function MarkdownPanel({
                     slides.
                 </p>
             )}
+            <p className="text-sm text-pretty text-muted">
+                Add pictures, icons and tables from the Insert bar, or type
+                them: <code className="font-mono">:Rocket:</code> shows an icon,
+                and lines like{' '}
+                <code className="font-mono">| Name | Price |</code> make a
+                table.
+            </p>
             <FileUpload<UploadedImage>
                 field="image"
                 url={store.url(presentationId)}

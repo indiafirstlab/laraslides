@@ -38,6 +38,7 @@ return [
     'converters' => [
         'soffice' => env('SOFFICE_BINARY'),
         'pdftoppm' => env('PDFTOPPM_BINARY'),
+        'ffmpeg' => env('FFMPEG_BINARY'),
     ],
 
 ];

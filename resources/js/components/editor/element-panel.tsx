@@ -1,29 +1,34 @@
 import type { ReactNode } from 'react';
 import { Button } from '@/components/button';
+import { IconPicker } from '@/components/editor/icon-picker';
+import { AnimationPanel } from '@/components/editor/animation-panel';
 import { ChartData } from '@/components/editor/chart-data';
+import { CropDialog } from '@/components/editor/crop-dialog';
+import {
+    AudioPanel,
+    KpiPanel,
+    PictogramPanel,
+    PollPanel,
+    ProgressPanel,
+} from '@/components/editor/data-panels';
 import { Choices } from '@/components/editor/choices';
+import {
+    ConnectorPanel,
+    DbTablePanel,
+} from '@/components/editor/diagram-panels';
 import { ColorPicker } from '@/components/editor/color-picker';
 import { FileUpload } from '@/components/editor/file-upload';
-import { isLine } from '@/lib/shapes';
-import { safeLink } from '@/lib/slides';
+import { Icon } from '@/components/icon';
+import { useSlideSize } from '@/hooks/use-slide-size';
+import { alignToSlide } from '@/lib/arrange';
+import { diagramItems } from '@/lib/connectors';
+import { scaleText } from '@/lib/rich-text';
+import type { Edge } from '@/lib/arrange';
+import { isLine, isOutlineOnly } from '@/lib/shapes';
+import { cn } from '@/lib/utils';
+import { elementNames, safeLink } from '@/lib/slides';
 import { store as storeImage } from '@/routes/presentations/images';
-import type {
-    AnimationName,
-    CanvasElement,
-    Theme,
-    UploadedImage,
-} from '@/types';
-
-const names: Record<CanvasElement['type'], string> = {
-    text: 'Text',
-    image: 'Picture',
-    shape: 'Shape',
-    icon: 'Icon',
-    table: 'Table',
-    chart: 'Chart',
-    video: 'Video',
-    box: 'Box',
-};
+import type { CanvasElement, Theme, UploadedImage } from '@/types';
 
 type Props = {
     presentationId: number;
@@ -31,11 +36,28 @@ type Props = {
     element: CanvasElement;
     elements: CanvasElement[];
     onChange: (changes: Partial<CanvasElement>) => void;
-    onChangeAll: (elements: CanvasElement[]) => void;
     onRestack: (place: 'front' | 'back') => void;
     onDuplicate: () => void;
     onRemove: () => void;
+    isPainting: boolean;
+    /** Copy how this item looks, to give it to the next item clicked. */
+    onPaint: () => void;
+    /** Put other items in the place of this one. */
+    onReplace?: (items: CanvasElement[]) => void;
+    /** Open a placed big diagram in its own editor. */
+    onEditDiagram?: (id: number) => void;
+    /** Inside a big diagram, which has no animations or links. */
+    isDiagram?: boolean;
 };
+
+const slideEdges: { value: Edge; label: string }[] = [
+    { value: 'left', label: 'Left' },
+    { value: 'center', label: 'Center' },
+    { value: 'right', label: 'Right' },
+    { value: 'top', label: 'Top' },
+    { value: 'middle', label: 'Middle' },
+    { value: 'bottom', label: 'Bottom' },
+];
 
 function Row({ children }: { children: ReactNode }) {
     return <div className="flex flex-wrap gap-1.5">{children}</div>;
@@ -125,58 +147,33 @@ export function ElementPanel({
     element,
     elements,
     onChange,
-    onChangeAll,
     onRestack,
     onDuplicate,
     onRemove,
+    isPainting,
+    onPaint,
+    onReplace,
+    onEditDiagram,
+    isDiagram = false,
 }: Props) {
-    const isStroke = element.type === 'shape' && isLine(element.shape);
+    const size = useSlideSize();
+    const isStroke =
+        element.type === 'shape' &&
+        (isLine(element.shape) || isOutlineOnly(element.shape));
     const hasText =
         element.type === 'text' || (element.type === 'shape' && !isStroke);
-    const animated = elements
-        .filter((item) => item.animation)
-        .toSorted((a, b) => (a.step ?? 0) - (b.step ?? 0));
-    const order = animated.findIndex(({ id }) => id === element.id);
-    const canLink = element.type !== 'video' && element.type !== 'table';
-
-    function animate(animation: AnimationName | 'none') {
-        onChange(
-            animation === 'none'
-                ? {
-                      animation: undefined,
-                      step: undefined,
-                      byLine: undefined,
-                  }
-                : {
-                      animation,
-                      step:
-                          element.step ??
-                          Math.max(
-                              0,
-                              ...animated.map(({ step }) => step ?? 0),
-                          ) + 1,
-                  },
-        );
-    }
-
-    function swapOrder(by: -1 | 1) {
-        const other = animated[order + by];
-
-        onChangeAll(
-            elements.map((item) =>
-                item.id === element.id
-                    ? { ...item, step: other.step }
-                    : item.id === other.id
-                      ? { ...item, step: element.step }
-                      : item,
-            ),
-        );
-    }
+    const canLink =
+        !isDiagram &&
+        element.type !== 'connector' &&
+        element.type !== 'video' &&
+        element.type !== 'table' &&
+        element.type !== 'audio' &&
+        element.type !== 'poll';
 
     return (
         <>
             <h2 className="font-display text-lg font-bold">
-                {names[element.type]}
+                {elementNames[element.type]}
             </h2>
 
             {element.type === 'chart' && element.chart && (
@@ -186,8 +183,105 @@ export function ElementPanel({
                 />
             )}
 
+            {element.type === 'progress' && (
+                <ProgressPanel
+                    theme={theme}
+                    element={element}
+                    onChange={onChange}
+                />
+            )}
+            {element.type === 'kpi' && (
+                <KpiPanel theme={theme} element={element} onChange={onChange} />
+            )}
+            {element.type === 'pictogram' && (
+                <PictogramPanel
+                    theme={theme}
+                    element={element}
+                    onChange={onChange}
+                />
+            )}
+            {element.type === 'poll' && (
+                <PollPanel
+                    theme={theme}
+                    element={element}
+                    onChange={onChange}
+                />
+            )}
+            {['progress', 'kpi', 'poll'].includes(element.type) &&
+                element.progress?.style !== 'ring' && (
+                    <label className="flex flex-col gap-1.5 text-sm font-medium">
+                        Text size: {element.size ?? 28}
+                        <input
+                            type="range"
+                            className="accent-cobalt"
+                            min={14}
+                            max={72}
+                            value={element.size ?? 28}
+                            onChange={(event) =>
+                                onChange({ size: Number(event.target.value) })
+                            }
+                        />
+                    </label>
+                )}
+            {element.type === 'audio' && (
+                <AudioPanel
+                    theme={theme}
+                    element={element}
+                    onChange={onChange}
+                />
+            )}
+
             {element.type === 'table' && (
                 <TableActions element={element} onChange={onChange} />
+            )}
+
+            {element.type === 'connector' && element.connector && (
+                <ConnectorPanel
+                    theme={theme}
+                    element={element}
+                    elements={elements}
+                    onChange={onChange}
+                />
+            )}
+            {element.type === 'db-table' && element.dbTable && (
+                <DbTablePanel
+                    theme={theme}
+                    element={element}
+                    elements={elements}
+                    onChange={onChange}
+                />
+            )}
+            {element.type === 'diagram' && element.diagram && (
+                <>
+                    <p className="text-sm text-pretty text-muted">
+                        A copy of <b>{element.diagram.title}</b>. It updates
+                        when you change the diagram.
+                    </p>
+                    <Row>
+                        {onEditDiagram && (
+                            <Button
+                                variant="secondary"
+                                onClick={() =>
+                                    onEditDiagram(element.diagram!.id)
+                                }
+                            >
+                                <Icon name="diagram" />
+                                Edit diagram
+                            </Button>
+                        )}
+                        {onReplace && (
+                            <Button
+                                variant="secondary"
+                                title="Turn it into items on this slide, to change or animate them one by one. It then no longer updates."
+                                onClick={() =>
+                                    onReplace(diagramItems(element, scaleText))
+                                }
+                            >
+                                Break apart
+                            </Button>
+                        )}
+                    </Row>
+                </>
             )}
 
             {element.type === 'image' && (
@@ -200,27 +294,50 @@ export function ElementPanel({
                             element.image ? 'Replace picture' : 'Choose picture'
                         }
                         error="The picture was not uploaded. Use a JPG, PNG, GIF or WebP smaller than 20 MB."
-                        onUploaded={({ path }) => onChange({ image: path })}
+                        onUploaded={({ path }) =>
+                            onChange({ image: path, crop: undefined })
+                        }
                     />
-                    <Choices
-                        label="Picture size"
-                        value={element.fit ?? 'contain'}
-                        options={[
-                            { value: 'contain', label: 'Show all of it' },
-                            { value: 'cover', label: 'Fill the frame' },
-                        ]}
-                        onChange={(fit) => onChange({ fit })}
+                    <CropDialog
+                        key={`${element.image} ${JSON.stringify(element.crop)}`}
+                        element={element}
+                        onChange={onChange}
                     />
+                    {!element.crop && (
+                        <Choices
+                            label="Picture size"
+                            value={element.fit ?? 'contain'}
+                            options={[
+                                { value: 'contain', label: 'Show all of it' },
+                                { value: 'cover', label: 'Fill the frame' },
+                            ]}
+                            onChange={(fit) => onChange({ fit })}
+                        />
+                    )}
                 </>
             )}
 
             {element.type === 'icon' && (
-                <ColorPicker
-                    label="Color"
-                    theme={theme}
-                    value={element.color ?? 'ink'}
-                    onChange={(color) => onChange({ color: color ?? 'ink' })}
-                />
+                <>
+                    <ColorPicker
+                        label="Color"
+                        theme={theme}
+                        value={element.color ?? 'ink'}
+                        onChange={(color) =>
+                            onChange({ color: color ?? 'ink' })
+                        }
+                    />
+                    <fieldset>
+                        <legend className="mb-1.5 text-sm font-medium">
+                            Icon
+                        </legend>
+                        <IconPicker
+                            compact
+                            value={element.icon}
+                            onPick={(icon) => onChange({ icon })}
+                        />
+                    </fieldset>
+                </>
             )}
 
             {element.type === 'shape' && (
@@ -302,54 +419,12 @@ export function ElementPanel({
                 </>
             )}
 
-            <Choices<AnimationName | 'none'>
-                label="Appear when you press Next"
-                value={element.animation ?? 'none'}
-                options={[
-                    { value: 'none', label: 'No, show at once' },
-                    { value: 'fade', label: 'Fade in' },
-                    { value: 'rise', label: 'Rise up' },
-                    { value: 'zoom', label: 'Zoom in' },
-                ]}
-                onChange={animate}
-            />
-            {element.animation && (
-                <div className="flex flex-col gap-2">
-                    {element.text?.includes('\n') && (
-                        <label className="flex items-center gap-2 text-sm">
-                            <input
-                                type="checkbox"
-                                className="size-4 accent-cobalt"
-                                checked={element.byLine ?? false}
-                                onChange={(event) =>
-                                    onChange({ byLine: event.target.checked })
-                                }
-                            />
-                            One line at a time
-                        </label>
-                    )}
-                    {animated.length > 1 && (
-                        <Row>
-                            <span className="py-2 text-sm">
-                                Appears {order + 1} of {animated.length}
-                            </span>
-                            <Button
-                                variant="secondary"
-                                disabled={order === 0}
-                                onClick={() => swapOrder(-1)}
-                            >
-                                Sooner
-                            </Button>
-                            <Button
-                                variant="secondary"
-                                disabled={order === animated.length - 1}
-                                onClick={() => swapOrder(1)}
-                            >
-                                Later
-                            </Button>
-                        </Row>
-                    )}
-                </div>
+            {!isDiagram && (
+                <AnimationPanel
+                    element={element}
+                    elements={elements}
+                    onChange={onChange}
+                />
             )}
 
             {canLink && (
@@ -371,6 +446,51 @@ export function ElementPanel({
                     )}
                 </label>
             )}
+
+            <fieldset>
+                <legend className="mb-1.5 text-sm font-medium">
+                    Place on the slide
+                </legend>
+                <div className="grid grid-cols-3 gap-1.5">
+                    {slideEdges.map(({ value, label }) => (
+                        <Button
+                            key={value}
+                            variant="secondary"
+                            disabled={element.locked}
+                            onClick={() =>
+                                onChange(alignToSlide(element, value, size))
+                            }
+                        >
+                            {label}
+                        </Button>
+                    ))}
+                </div>
+            </fieldset>
+
+            <Row>
+                <Button
+                    variant="secondary"
+                    aria-pressed={isPainting}
+                    className={cn(
+                        isPainting && 'bg-ink text-white hover:bg-ink',
+                    )}
+                    title="Copy this look to another item (Ctrl+Alt+C, then Ctrl+Alt+V)"
+                    onClick={onPaint}
+                >
+                    <Icon name="brush" />
+                    {isPainting ? 'Click an item' : 'Copy look'}
+                </Button>
+                <Button
+                    variant="secondary"
+                    aria-pressed={element.locked ?? false}
+                    onClick={() =>
+                        onChange({ locked: element.locked ? undefined : true })
+                    }
+                >
+                    <Icon name={element.locked ? 'lock' : 'unlock'} />
+                    {element.locked ? 'Unlock' : 'Lock'}
+                </Button>
+            </Row>
 
             <Row>
                 <Button variant="secondary" onClick={() => onRestack('front')}>

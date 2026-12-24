@@ -1,18 +1,13 @@
 import JSZip from 'jszip';
 import PptxGenJS from 'pptxgenjs';
 import { toEditable } from '@/lib/layouts';
-import { INLINE, isSafeUrl, parseBlocks } from '@/lib/markdown';
+import { INLINE, isIconToken, isSafeUrl, parseBlocks } from '@/lib/markdown';
 import { cellKey, readText, textSegments } from '@/lib/rich-text';
 import type { RichText } from '@/lib/rich-text';
-import { isLine, shapes, slideIcons } from '@/lib/shapes';
-import {
-    fonts,
-    imageUrl,
-    readableOn,
-    safeLink,
-    SLIDE_HEIGHT,
-    SLIDE_WIDTH,
-} from '@/lib/slides';
+import { isLine, isOutlineOnly, officeShape, slideIcons } from '@/lib/shapes';
+import { fonts, imageUrl, readableOn, safeLink, slideSize } from '@/lib/slides';
+import type { SlideSize } from '@/lib/slides';
+import { show as audioUrl } from '@/routes/presentations/audio';
 import { show as videoUrl } from '@/routes/presentations/videos';
 import type {
     CanvasElement,
@@ -47,6 +42,9 @@ type Look = {
         colors: string[];
     };
 };
+
+/** The size of the slides of the deck being exported. */
+let page: SlideSize = slideSize();
 
 const inches = (pixels: number) => pixels / 96;
 const points = (pixels: number) => Math.round(pixels * 0.75 * 10) / 10;
@@ -214,14 +212,14 @@ function themeBackdrop(theme: Theme, look: Look): string | null {
         return null;
     }
 
-    const { canvas, context } = newCanvas(SLIDE_WIDTH, SLIDE_HEIGHT);
+    const { canvas, context } = newCanvas(page.width, page.height);
 
     if (theme === 'sunset') {
         const angle = (160 * Math.PI) / 180;
         const [x, y] = [Math.sin(angle), -Math.cos(angle)];
         const length =
-            (Math.abs(SLIDE_WIDTH * x) + Math.abs(SLIDE_HEIGHT * y)) / 2;
-        const [centerX, centerY] = [SLIDE_WIDTH / 2, SLIDE_HEIGHT / 2];
+            (Math.abs(page.width * x) + Math.abs(page.height * y)) / 2;
+        const [centerX, centerY] = [page.width / 2, page.height / 2];
         const gradient = context.createLinearGradient(
             centerX - x * length,
             centerY - y * length,
@@ -231,15 +229,15 @@ function themeBackdrop(theme: Theme, look: Look): string | null {
         gradient.addColorStop(0, '#35123d');
         gradient.addColorStop(1, '#8a2a45');
         context.fillStyle = gradient;
-        context.fillRect(0, 0, SLIDE_WIDTH, SLIDE_HEIGHT);
+        context.fillRect(0, 0, page.width, page.height);
     } else {
         context.fillStyle = look.background;
-        context.fillRect(0, 0, SLIDE_WIDTH, SLIDE_HEIGHT);
+        context.fillRect(0, 0, page.width, page.height);
         context.fillStyle = 'rgb(255 255 255 / 0.1)';
 
-        for (let offset = 0; offset < SLIDE_WIDTH; offset += 32) {
-            context.fillRect(offset, 0, 1, SLIDE_HEIGHT);
-            context.fillRect(0, offset, SLIDE_WIDTH, 1);
+        for (let offset = 0; offset < page.width; offset += 32) {
+            context.fillRect(offset, 0, 1, page.height);
+            context.fillRect(0, offset, page.width, 1);
         }
     }
 
@@ -257,7 +255,7 @@ async function addBackground(
     if (image) {
         const { data } = await picture(
             imageUrl(image),
-            { x: 0, y: 0, width: SLIDE_WIDTH, height: SLIDE_HEIGHT },
+            { x: 0, y: 0, width: page.width, height: page.height },
             'cover',
         );
         target.background = { data };
@@ -386,8 +384,19 @@ function addShape(target: PptxSlide, element: CanvasElement, look: Look) {
         return;
     }
 
-    const office = shapes.find(({ value }) => value === shape)!
-        .office as PptxGenJS.SHAPE_NAME;
+    const office = officeShape(shape) as PptxGenJS.SHAPE_NAME;
+
+    if (isOutlineOnly(shape)) {
+        target.addShape(office, {
+            ...place,
+            line: {
+                color: hex(fill ?? 'ink', look),
+                width: points(element.outlineWidth ?? 6),
+            },
+        });
+
+        return;
+    }
 
     target.addText(element.text ? textRuns(element, look) : '', {
         ...textOptions(element, look),
@@ -478,8 +487,10 @@ function cellSizes(total: number, count: number): number[] {
 }
 
 function addChart(target: PptxSlide, element: CanvasElement, look: Look) {
-    const { type, labels, series } = element.chart!;
-    const isPie = type === 'pie';
+    const { type: chartType, labels, series } = element.chart!;
+    // A funnel is drawn as a picture instead; see addPicture.
+    const type = chartType as Exclude<typeof chartType, 'funnel'>;
+    const isPie = type === 'pie' || type === 'doughnut';
     const shown = isPie ? series.slice(0, 1) : series;
     const label = { color: bare(look.chart.muted), size: 14 };
 
@@ -521,6 +532,12 @@ function addChart(target: PptxSlide, element: CanvasElement, look: Look) {
                 lineDataSymbolSize: 9,
                 dataLabelPosition: 't' as const,
             }),
+            ...(type === 'doughnut' && { holeSize: 58 }),
+            ...(type === 'radar' && {
+                radarStyle: 'filled' as const,
+                showValue: false,
+                lineSize: 3,
+            }),
         },
     );
 }
@@ -555,6 +572,96 @@ async function toDataUrl(url: string): Promise<string> {
     });
 }
 
+/** Items that PowerPoint has nothing like are added as a picture. */
+function isDrawnAsPicture(element: CanvasElement): boolean {
+    return (
+        [
+            'progress',
+            'kpi',
+            'pictogram',
+            'poll',
+            'connector',
+            'db-table',
+            'diagram',
+        ].includes(element.type) ||
+        // PowerPoint has nothing like a note, a container or an actor.
+        (element.type === 'shape' &&
+            !isLine(element.shape) &&
+            officeShape(element.shape ?? 'rect') === '') ||
+        (element.type === 'chart' && element.chart?.type === 'funnel')
+    );
+}
+
+/** Draw one item as it looks on its slide, and add that picture. */
+async function addPicture(
+    target: PptxSlide,
+    element: CanvasElement,
+    deck: Deck,
+    slide: Slide,
+) {
+    const { renderSlides } = await import('@/lib/render-slide');
+    const scale = 2;
+    const alone = {
+        ...slide,
+        kind: 'canvas',
+        content: { ...slide.content, elements: [{ ...element, rotation: 0 }] },
+    } as Slide;
+    const [drawn] = await renderSlides(deck, [alone], { scale });
+    const { canvas, context } = newCanvas(
+        element.width * scale,
+        element.height * scale,
+    );
+    context.drawImage(
+        drawn,
+        element.x * scale,
+        element.y * scale,
+        canvas.width,
+        canvas.height,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+    );
+    target.addImage({
+        ...box(element),
+        data: canvas.toDataURL('image/png'),
+        rotate: element.rotation ?? 0,
+        ...hyperlink(element),
+    });
+}
+
+/** The part of a picture that a crop shows, as a picture of its own. */
+async function croppedPicture(element: CanvasElement): Promise<string> {
+    const image = await loadImage(imageUrl(element.image!));
+    const crop = element.crop!;
+    const source = {
+        x: crop.x * image.naturalWidth,
+        y: crop.y * image.naturalHeight,
+        width: crop.width * image.naturalWidth,
+        height: crop.height * image.naturalHeight,
+    };
+    const density = Math.min(source.width / element.width, 2);
+    const { canvas, context } = newCanvas(
+        element.width * Math.max(density, 1),
+        element.height * Math.max(density, 1),
+    );
+    context.drawImage(
+        image,
+        source.x,
+        source.y,
+        source.width,
+        source.height,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+    );
+
+    return /\.jpe?g$/i.test(element.image!)
+        ? canvas.toDataURL('image/jpeg', 0.9)
+        : canvas.toDataURL('image/png');
+}
+
 async function addElement(
     target: PptxSlide,
     element: CanvasElement,
@@ -579,6 +686,17 @@ async function addElement(
             return addIcon(target, element, look);
         case 'image': {
             if (!element.image) {
+                return;
+            }
+
+            if (element.crop) {
+                target.addImage({
+                    ...box(element),
+                    data: await croppedPicture(element),
+                    rotate: element.rotation ?? 0,
+                    ...hyperlink(element),
+                });
+
                 return;
             }
 
@@ -620,6 +738,22 @@ async function addElement(
                     extn: element.video.split('.').pop(),
                 });
             }
+
+            return;
+        case 'audio':
+            if (element.audio) {
+                target.addMedia({
+                    ...box(element),
+                    type: 'audio',
+                    data: await toDataUrl(
+                        audioUrl.url({
+                            presentation: deckId,
+                            audio: element.audio,
+                        }),
+                    ),
+                    extn: element.audio.split('.').pop(),
+                });
+            }
     }
 }
 
@@ -628,7 +762,8 @@ function lineRuns(text: string, options: TextOptions): TextRun[] {
     const { bullet, ...style } = options;
     const parts = text
         .split(INLINE)
-        .filter((part) => part !== '')
+        // PowerPoint text has no line icons; they are left out.
+        .filter((part) => part !== '' && !isIconToken(part))
         .map((part): TextRun => {
             const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(part);
 
@@ -669,94 +804,301 @@ function lineRuns(text: string, options: TextOptions): TextRun[] {
     }));
 }
 
-async function addMarkdown(
-    target: PptxSlide,
-    { markdown }: MarkdownContent,
-    look: Look,
-) {
-    const runs: TextRun[] = [];
-    const images: string[] = [];
-    const headings = { 1: 68, 2: 50, 3: 38 };
+/** Space around markdown, the same as on the slide. */
+const PROSE_TOP = 88;
+const PROSE_SIDE = 104;
+const PROSE_GAP = 32;
 
-    function addLine(text: string, options: TextOptions) {
-        runs.push(...lineRuns(text, options));
+/** One part of a markdown slide, in the order in which it is written. */
+type MarkdownPart =
+    | { kind: 'text'; runs: TextRun[]; height: number }
+    | {
+          kind: 'table';
+          header: string[];
+          rows: string[][];
+          fontSize: number;
+          rowHeights: number[];
+          height: number;
+      };
+
+/** About how many lines a text needs at a size, in a box of a width. */
+function lineCount(text: string, size: number, width: number): number {
+    // Letters are a little more than half as wide as they are tall.
+    const perLine = Math.max(1, Math.floor(width / (size * 0.55)));
+
+    return Math.max(
+        1,
+        text
+            .split('\n')
+            .reduce(
+                (sum, line) =>
+                    sum + Math.max(1, Math.ceil(line.length / perLine)),
+                0,
+            ),
+    );
+}
+
+/** A color between two hex colors, as PowerPoint wants it: without #. */
+function mixColors(from: string, to: string, share: number): string {
+    const channels = (hex: string) =>
+        [0, 2, 4].map((at) => parseInt(bare(hex).slice(at, at + 2), 16) || 0);
+    const [a, b] = [channels(from), channels(to)];
+
+    return a
+        .map((value, index) =>
+            Math.round(value + (b[index] - value) * share)
+                .toString(16)
+                .padStart(2, '0'),
+        )
+        .join('');
+}
+
+/**
+ * Split markdown into text boxes and tables, with their heights. The sizes
+ * are those of the slide, made smaller by the scale when it is too long.
+ */
+function markdownParts(
+    markdown: string,
+    look: Look,
+    width: number,
+    scale: number,
+): MarkdownPart[] {
+    const parts: MarkdownPart[] = [];
+    const headings = { 1: 68, 2: 50, 3: 38 };
+    let runs: TextRun[] = [];
+    let height = 0;
+
+    function addLine(
+        text: string,
+        size: number,
+        lineHeight: number,
+        spaceAfter: number,
+        options: TextOptions,
+    ) {
+        const pixels = size * scale;
+        runs.push(
+            ...lineRuns(text, {
+                ...options,
+                fontSize: points(pixels),
+                paraSpaceAfter: points(spaceAfter * scale),
+            }),
+        );
+        height +=
+            lineCount(text, pixels, width - (options.bullet ? 44 : 0)) *
+                pixels *
+                lineHeight +
+            spaceAfter * scale;
+    }
+
+    function endText() {
+        if (runs.length > 0) {
+            parts.push({ kind: 'text', runs, height });
+        }
+
+        runs = [];
+        height = 0;
     }
 
     for (const block of parseBlocks(markdown)) {
-        const spaced = { fontSize: points(36), paraSpaceAfter: 14 };
-
         switch (block.type) {
             case 'heading':
-                addLine(block.text, {
-                    ...spaced,
-                    fontSize: points(headings[block.level]),
+                addLine(block.text, headings[block.level], 1.15, 14, {
                     fontFace: look.headingFont,
                     bold: true,
+                    ...(block.level === 3 && { color: bare(look.accent) }),
                 });
                 break;
             case 'list':
                 block.items.forEach((item) =>
-                    addLine(item, {
-                        ...spaced,
-                        paraSpaceAfter: 8,
+                    addLine(item, 36, 1.4, 8, {
                         bullet: block.ordered ? { type: 'number' } : true,
                     }),
                 );
                 break;
             case 'code':
-                block.text.split('\n').forEach((line) =>
+                block.text.split('\n').forEach((line) => {
                     runs.push({
                         text: line || ' ',
                         options: {
-                            fontSize: points(28),
+                            fontSize: points(28 * scale),
                             fontFace: 'Courier New',
                             breakLine: true,
                         },
-                    }),
-                );
+                    });
+                    height += 28 * scale * 1.4;
+                });
                 break;
             case 'image':
-                if (isSafeUrl(block.url)) {
-                    images.push(block.url);
-                }
-
                 break;
+            case 'table': {
+                endText();
+                const fontSize = 30 * scale;
+                const columns = Math.max(block.header.length, 1);
+                const cellWidth = width / columns - 28 * scale;
+                const rowHeights = [block.header, ...block.rows].map(
+                    (row) =>
+                        Math.max(
+                            ...block.header.map((_, column) =>
+                                lineCount(
+                                    row[column] ?? '',
+                                    fontSize,
+                                    cellWidth,
+                                ),
+                            ),
+                        ) *
+                            fontSize *
+                            1.3 +
+                        28 * scale,
+                );
+                parts.push({
+                    kind: 'table',
+                    header: block.header,
+                    rows: block.rows,
+                    fontSize,
+                    rowHeights,
+                    height: rowHeights.reduce((sum, row) => sum + row, 0),
+                });
+                break;
+            }
             default:
                 block.text.split('\n').forEach((line) =>
-                    addLine(line, {
-                        ...spaced,
+                    addLine(line, 36, 1.4, 14, {
                         italic: block.type === 'quote',
                     }),
                 );
         }
     }
 
-    const hasBoth = runs.length > 0 && images.length > 0;
+    endText();
 
-    if (runs.length > 0) {
-        target.addText(runs, {
-            ...box({
-                x: 104,
-                y: 88,
-                width: hasBoth ? 500 : 1072,
-                height: 544,
-            }),
-            color: bare(look.ink),
-            fontFace: look.font,
-            valign: 'top',
-            margin: 0,
-            fit: 'shrink',
-        });
+    return parts;
+}
+
+/** The letters of a table cell, which may be bold, italic, code or a link. */
+function cellRuns(text: string, options: TextOptions): TextRun[] {
+    return lineRuns(text, options).map(({ text: part, options: style }) => ({
+        text: part,
+        options: { ...style, breakLine: false },
+    }));
+}
+
+async function addMarkdown(
+    target: PptxSlide,
+    { markdown }: MarkdownContent,
+    look: Look,
+) {
+    const images = parseBlocks(markdown).flatMap((block) =>
+        block.type === 'image' && isSafeUrl(block.url) ? [block.url] : [],
+    );
+    const available = page.height - PROSE_TOP * 2;
+    const hasText = markdownParts(markdown, look, 1072, 1).length > 0;
+    const hasBoth = hasText && images.length > 0;
+    const width = hasBoth ? 500 : page.width - PROSE_SIDE * 2;
+    const measure = (parts: MarkdownPart[]) =>
+        parts.reduce((sum, part) => sum + part.height, 0) +
+        Math.max(0, parts.length - 1) * PROSE_GAP;
+    let parts = markdownParts(markdown, look, width, 1);
+
+    // A long slide is made smaller as a whole, as it shrinks on screen:
+    // find the largest size that fits. Smaller letters wrap less, so the
+    // height does not shrink evenly with the size.
+    if (measure(parts) > available) {
+        let [low, high] = [0.45, 1];
+
+        for (let step = 0; step < 8; step++) {
+            const middle = (low + high) / 2;
+
+            if (
+                measure(markdownParts(markdown, look, width, middle)) >
+                available
+            ) {
+                high = middle;
+            } else {
+                low = middle;
+            }
+        }
+
+        parts = markdownParts(markdown, look, width, low);
+    }
+
+    const line = (color: string, pt: number) => ({
+        type: 'solid' as const,
+        pt,
+        color,
+    });
+    const none = { type: 'none' as const };
+    const rule = mixColors(look.ink, look.background, 0.82);
+    let y = PROSE_TOP;
+
+    for (const [index, part] of parts.entries()) {
+        const isLast = index === parts.length - 1;
+
+        if (part.kind === 'text') {
+            target.addText(part.runs, {
+                ...box({
+                    x: PROSE_SIDE,
+                    y,
+                    width,
+                    // The last box may use all the room that is left.
+                    height: isLast
+                        ? Math.max(part.height, PROSE_TOP + available - y)
+                        : part.height,
+                }),
+                color: bare(look.ink),
+                fontFace: look.font,
+                valign: 'top',
+                margin: 0,
+                fit: 'shrink',
+            });
+        } else {
+            const columns = Math.max(part.header.length, 1);
+            const cellText = { fontSize: points(part.fontSize) };
+            target.addTable(
+                [part.header, ...part.rows].map((row, rowIndex) =>
+                    part.header.map((_, column) => ({
+                        text: cellRuns(row[column] ?? '', {
+                            ...cellText,
+                            bold: rowIndex === 0,
+                        }),
+                        options: {
+                            border: [
+                                none,
+                                none,
+                                rowIndex === 0
+                                    ? line(bare(look.accent), 2)
+                                    : line(rule, 1.5),
+                                none,
+                            ],
+                        },
+                    })),
+                ),
+                {
+                    ...box({ x: PROSE_SIDE, y, width, height: part.height }),
+                    colW: cellSizes(width, columns),
+                    rowH: part.rowHeights.map((row) => inches(row)),
+                    fontFace: look.font,
+                    fontSize: cellText.fontSize,
+                    color: bare(look.ink),
+                    valign: 'middle',
+                    align: 'left',
+                    // In inches, as the top margin is below 1: right, then none left.
+                    margin: [0.04, inches(28 * (part.fontSize / 30)), 0.04, 0],
+                    autoPage: false,
+                },
+            );
+        }
+
+        y += part.height + PROSE_GAP;
     }
 
     for (const [index, url] of images.entries()) {
-        const height = 544 / images.length;
+        const height = available / images.length;
         const { data, ...frame } = await picture(
             url,
             {
-                x: hasBoth ? 640 : 104,
-                y: 88 + index * height,
-                width: hasBoth ? 536 : 1072,
+                x: hasBoth ? 640 : PROSE_SIDE,
+                y: PROSE_TOP + index * height,
+                width: hasBoth ? 536 : page.width - PROSE_SIDE * 2,
                 height: height - 16,
             },
             'contain',
@@ -768,7 +1110,7 @@ async function addMarkdown(
 async function addPage(target: PptxSlide, { path }: ImageContent) {
     const { data, ...frame } = await picture(
         imageUrl(path),
-        { x: 0, y: 0, width: SLIDE_WIDTH, height: SLIDE_HEIGHT },
+        { x: 0, y: 0, width: page.width, height: page.height },
         'contain',
     );
     target.addImage({ ...box(frame), data });
@@ -830,7 +1172,12 @@ async function finish(data: ArrayBuffer, slides: Slide[]): Promise<Blob> {
 
 export async function exportPowerPoint(deck: Deck): Promise<void> {
     const pptx = new PptxGenJS();
-    pptx.defineLayout({ name: 'SLIDE', width: 1280 / 96, height: 720 / 96 });
+    page = slideSize(deck.aspect);
+    pptx.defineLayout({
+        name: 'SLIDE',
+        width: inches(page.width),
+        height: inches(page.height),
+    });
     pptx.layout = 'SLIDE';
     pptx.title = deck.title;
     const themeLook = readLook(deck.theme);
@@ -848,7 +1195,15 @@ export async function exportPowerPoint(deck: Deck): Promise<void> {
 
         if (slide.kind === 'canvas') {
             for (const element of slide.content.elements) {
-                await addElement(target, element, look, deck.id);
+                if (element.hidden) {
+                    continue;
+                }
+
+                if (isDrawnAsPicture(element)) {
+                    await addPicture(target, element, deck, slide);
+                } else {
+                    await addElement(target, element, look, deck.id);
+                }
             }
         } else if (slide.kind === 'markdown') {
             await addMarkdown(target, slide.content, look);

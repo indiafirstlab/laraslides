@@ -1,4 +1,5 @@
 import type {
+    AspectRatio,
     CanvasElement,
     FontName,
     Slide,
@@ -7,9 +8,30 @@ import type {
     Theme,
 } from '@/types';
 
-/** Every slide is laid out at this size and then scaled to fit. */
+/**
+ * Every slide is laid out at this width and then scaled to fit. The height
+ * depends on the presentation's aspect ratio; 720 is the height of 16:9.
+ */
 export const SLIDE_WIDTH = 1280;
 export const SLIDE_HEIGHT = 720;
+
+export type SlideSize = { width: number; height: number };
+
+export const aspects: { value: AspectRatio; label: string }[] = [
+    { value: '16:9', label: 'Wide 16:9' },
+    { value: '4:3', label: 'Standard 4:3' },
+    { value: '1:1', label: 'Square 1:1' },
+    { value: '9:16', label: 'Portrait 9:16' },
+];
+
+export function slideSize(aspect: AspectRatio = '16:9'): SlideSize {
+    const [across, down] = aspect.split(':').map(Number);
+
+    return {
+        width: SLIDE_WIDTH,
+        height: Math.round((SLIDE_WIDTH * down) / across),
+    };
+}
 
 export const themes: { value: Theme; label: string }[] = [
     { value: 'daylight', label: 'Daylight' },
@@ -108,6 +130,44 @@ export const fonts: {
     },
 ];
 
+/** What each kind of item is called. */
+export const elementNames: Record<CanvasElement['type'], string> = {
+    text: 'Text',
+    image: 'Picture',
+    shape: 'Shape',
+    icon: 'Icon',
+    table: 'Table',
+    chart: 'Chart',
+    video: 'Video',
+    audio: 'Sound',
+    progress: 'Progress',
+    kpi: 'Key number',
+    pictogram: 'Icon chart',
+    poll: 'Poll',
+    connector: 'Connector',
+    'db-table': 'Database table',
+    diagram: 'Diagram',
+    box: 'Box',
+};
+
+/** A short name for an item, such as in the list of layers. */
+export function elementLabel(element: CanvasElement): string {
+    const text =
+        element.text ??
+        element.kpi?.label ??
+        element.poll?.question ??
+        element.progress?.label ??
+        element.connector?.label ??
+        element.dbTable?.name ??
+        element.diagram?.title ??
+        (element.type === 'icon' ? element.icon : undefined);
+    const words = text?.split('\n')[0].trim().slice(0, 40);
+
+    return words
+        ? `${elementNames[element.type]}: ${words}`
+        : elementNames[element.type];
+}
+
 /** Uploaded images are root-relative so they also load on the phone. */
 export function imageUrl(path: string): string {
     return `/storage/${path}`;
@@ -164,28 +224,8 @@ export function youtubeId(link: string): string | null {
     );
 }
 
-/** An item, or one line of its text, that appears on a press of Next. */
-export type BuildStep = { id: string; line: number | null };
-
 export function textLines(element: CanvasElement): string[] {
     return (element.text ?? '').split('\n');
-}
-
-export function buildSteps(slide: Slide): BuildStep[] {
-    if (slide.kind !== 'canvas') {
-        return [];
-    }
-
-    return slide.content.elements
-        .filter((element) => element.animation)
-        .toSorted((a, b) => (a.step ?? 0) - (b.step ?? 0))
-        .flatMap((element): BuildStep[] =>
-            element.byLine && element.text
-                ? textLines(element).flatMap((text, line) =>
-                      text.trim() ? [{ id: element.id, line }] : [],
-                  )
-                : [{ id: element.id, line: null }],
-        );
 }
 
 /** Split Markdown into slides at lines that contain only "---". */

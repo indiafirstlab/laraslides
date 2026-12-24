@@ -1,6 +1,6 @@
-import Echo from 'laravel-echo';
-import Pusher from 'pusher-js';
+import type Echo from 'laravel-echo';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { connectEcho } from '@/lib/echo';
 import type { LiveMessages } from '@/types';
 
 type Handlers = {
@@ -25,17 +25,7 @@ export function useLiveChannel(token: string, handlers: Handlers) {
     );
 
     useEffect(() => {
-        const echo = new Echo({
-            broadcaster: 'reverb',
-            Pusher,
-            key: import.meta.env.VITE_REVERB_APP_KEY,
-            // The phone reaches this computer by its Wi-Fi address, so use
-            // whichever address the page itself was opened with.
-            wsHost: window.location.hostname,
-            wsPort: Number(import.meta.env.VITE_REVERB_PORT ?? 8080),
-            forceTLS: false,
-            enabledTransports: ['ws'],
-        });
+        const echo = connectEcho();
 
         const channel = echo.private(`live.${token}`);
         const names = ['hello', 'state', 'command', 'laser'] as const;

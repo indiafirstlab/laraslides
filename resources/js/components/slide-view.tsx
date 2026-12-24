@@ -2,13 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, Ref, ReactNode } from 'react';
 import { SlideContent } from '@/components/slide-content';
 import type { SlideEdit } from '@/components/slide-element';
-import {
-    colorCss,
-    imageUrl,
-    readableOn,
-    SLIDE_HEIGHT,
-    SLIDE_WIDTH,
-} from '@/lib/slides';
+import { useSlideSize } from '@/hooks/use-slide-size';
+import { colorCss, imageUrl, readableOn } from '@/lib/slides';
 import { cn } from '@/lib/utils';
 import type { Slide, Theme } from '@/types';
 
@@ -90,7 +85,7 @@ function Background({ slide }: { slide: Slide }) {
 }
 
 /**
- * Draws a slide at 1280 x 720 and scales the result to the available width, so
+ * Draws a slide at 1280 pixels wide and scales the result to the available width, so
  * text wraps identically in thumbnails, on the big screen and on the phone.
  */
 export function SlideView({
@@ -105,6 +100,7 @@ export function SlideView({
 }: Props) {
     const frameRef = useRef<HTMLDivElement>(null);
     const [scale, setScale] = useState(0);
+    const { width, height } = useSlideSize();
 
     useEffect(() => {
         const frame = frameRef.current;
@@ -114,22 +110,20 @@ export function SlideView({
         }
 
         const observer = new ResizeObserver(([entry]) => {
-            setScale(entry.contentRect.width / SLIDE_WIDTH);
+            setScale(entry.contentRect.width / width);
         });
 
         observer.observe(frame);
 
         return () => observer.disconnect();
-    }, []);
+    }, [width]);
 
     return (
         <div
             ref={frameRef}
             data-theme={theme}
-            className={cn(
-                'slide relative aspect-video w-full overflow-hidden',
-                className,
-            )}
+            className={cn('slide relative w-full overflow-hidden', className)}
+            style={{ aspectRatio: `${width} / ${height}` }}
         >
             <Background slide={slide} />
             <div
@@ -137,8 +131,8 @@ export function SlideView({
                 className="absolute top-0 left-0 origin-top-left overflow-hidden"
                 style={{
                     ...designStyle(slide),
-                    width: SLIDE_WIDTH,
-                    height: SLIDE_HEIGHT,
+                    width,
+                    height,
                     transform: `scale(${scale})`,
                 }}
             >

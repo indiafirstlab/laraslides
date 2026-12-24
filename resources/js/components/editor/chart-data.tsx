@@ -1,6 +1,6 @@
 import { Button } from '@/components/button';
 import { Choices } from '@/components/editor/choices';
-import { MAX_SERIES, seriesColor } from '@/components/slide-chart';
+import { chartTypes, MAX_SERIES, seriesColor } from '@/components/slide-chart';
 import type { ChartData as Data } from '@/types';
 
 const MAX_LABELS = 20;
@@ -13,8 +13,8 @@ export function ChartData({
     data: Data;
     onChange: (data: Data) => void;
 }) {
-    const isPie = data.type === 'pie';
-    // A pie shows one set of numbers; the others return with another type.
+    // These show one set of numbers; the others return with another type.
+    const isPie = ['pie', 'doughnut', 'funnel'].includes(data.type);
     const series = isPie ? data.series.slice(0, 1) : data.series;
     const canAddLabel = data.labels.length < (isPie ? MAX_SERIES : MAX_LABELS);
 
@@ -48,11 +48,10 @@ export function ChartData({
             <Choices
                 label="Chart type"
                 value={data.type}
-                options={[
-                    { value: 'bar', label: 'Bar' },
-                    { value: 'line', label: 'Line' },
-                    { value: 'pie', label: 'Pie' },
-                ]}
+                options={chartTypes.map(({ value, short }) => ({
+                    value,
+                    label: short,
+                }))}
                 onChange={(type) => onChange({ ...data, type })}
             />
             <div className="flex flex-col gap-2">

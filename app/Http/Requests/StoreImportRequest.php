@@ -16,6 +16,7 @@ class StoreImportRequest extends FormRequest
     {
         return [
             'file' => ['required', 'file', 'extensions:pdf,pptx', 'mimes:pdf,pptx,zip', 'max:102400'],
+            'editable' => ['sometimes', 'boolean'],
         ];
     }
 

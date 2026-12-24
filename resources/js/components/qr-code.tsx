@@ -1,7 +1,13 @@
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 
-export function QrCode({ value }: { value: string }) {
+export function QrCode({
+    value,
+    label = 'QR code that opens the remote on your phone',
+}: {
+    value: string;
+    label?: string;
+}) {
     const [image, setImage] = useState<string | null>(null);
 
     useEffect(() => {
@@ -23,11 +29,7 @@ export function QrCode({ value }: { value: string }) {
     }, [value]);
 
     return image ? (
-        <img
-            className="aspect-square w-full"
-            src={image}
-            alt="QR code that opens the remote on your phone"
-        />
+        <img className="aspect-square w-full" src={image} alt={label} />
     ) : (
         <div className="aspect-square w-full" />
     );

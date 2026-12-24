@@ -21,6 +21,8 @@ type Props = {
     onRestack: (place: 'front' | 'back') => void;
     onDuplicate: () => void;
     onRemove: () => void;
+    onGroup: () => void;
+    onUngroup: () => void;
 };
 
 /** What can be done with several items at once. */
@@ -32,8 +34,12 @@ export function SelectionPanel({
     onRestack,
     onDuplicate,
     onRemove,
+    onGroup,
+    onUngroup,
 }: Props) {
     const shape = selected.find(({ type }) => type === 'shape');
+    const groups = new Set(selected.map(({ group }) => group));
+    const isOneGroup = groups.size === 1 && selected[0].group !== undefined;
 
     return (
         <>
@@ -45,6 +51,20 @@ export function SelectionPanel({
                     Drag one of them to move them all. Shift-click an item to
                     add it or leave it out.
                 </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+                {isOneGroup ? (
+                    <Button variant="secondary" onClick={onUngroup}>
+                        Ungroup
+                    </Button>
+                ) : (
+                    <Button variant="secondary" onClick={onGroup}>
+                        Group
+                    </Button>
+                )}
+                <span className="self-center text-xs text-muted">
+                    {isOneGroup ? 'Ctrl+Shift+G' : 'Ctrl+G'}
+                </span>
             </div>
             <fieldset>
                 <legend className="mb-1.5 text-sm font-medium">Line up</legend>

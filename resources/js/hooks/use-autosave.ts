@@ -34,6 +34,7 @@ export function useAutosave(deck: Deck) {
                                     snapshot.title.trim() ||
                                     'Untitled presentation',
                                 theme: snapshot.theme,
+                                aspect: snapshot.aspect,
                                 slides: snapshot.slides,
                             }) as never,
                     );

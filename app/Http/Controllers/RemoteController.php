@@ -32,7 +32,7 @@ class RemoteController extends Controller
 
         return Inertia::render('live/remote', [
             'presentation' => [
-                ...$presentation->only(['id', 'title', 'theme']),
+                ...$presentation->only(['id', 'title', 'theme', 'aspect']),
                 'slides' => $presentation->slides,
             ],
             'token' => $liveSession->token,

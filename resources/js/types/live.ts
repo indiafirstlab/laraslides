@@ -30,3 +30,38 @@ export type LiveMessages = {
     command: RemoteCommand;
     laser: LaserPoint;
 };
+
+/** A question that someone in the audience asked. */
+export type AudienceQuestion = {
+    id: number;
+    body: string;
+    votes: number;
+    isAnswered: boolean;
+    isHidden: boolean;
+    /** Whether the person looking voted for it, or asked it. */
+    hasVoted: boolean;
+    isMine: boolean;
+};
+
+/** What the audience sent, as the presenter sees it. */
+export type AudienceState = {
+    activePoll: string | null;
+    /** Votes for each option, by the id of the poll's item. */
+    results: Record<string, number[]>;
+    questions: AudienceQuestion[];
+};
+
+/** What the presenter's window asks the big screen to do. */
+export type PresenterCommand =
+    | RemoteCommand
+    | { type: 'show-question'; question: AudienceQuestion | null };
+
+/** Messages between the big screen and the presenter's window. */
+export type PresenterMessages = {
+    hello: Record<string, never>;
+    state: ScreenState & {
+        startedAt: number | null;
+        shownQuestion: number | null;
+    };
+    command: PresenterCommand;
+};

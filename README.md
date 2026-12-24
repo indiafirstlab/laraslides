@@ -39,7 +39,11 @@ Your presentations are saved on your own computer.
 Only for uploading files:
 
 - [Poppler](https://poppler.freedesktop.org) to read PDF and PowerPoint files (`brew install poppler` on a Mac)
-- [LibreOffice](https://www.libreoffice.org) to read PowerPoint files
+- [LibreOffice](https://www.libreoffice.org) to read PowerPoint files as pictures. PowerPoint files with editable text need neither.
+
+Only if you want them:
+
+- [ffmpeg](https://ffmpeg.org) to download videos as MP4 (`brew install ffmpeg`). Without it, videos download as WebM.
 
 Laraslides was made and tested on macOS.
 

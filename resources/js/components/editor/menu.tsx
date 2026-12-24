@@ -10,6 +10,8 @@ type Props = {
     name?: string;
     variant?: ButtonVariant;
     disabled?: boolean;
+    /** A tooltip; the name is used when there is none. */
+    title?: string;
     className?: string;
     children: (close: () => void) => ReactNode;
 };
@@ -20,6 +22,7 @@ export function Menu({
     name,
     variant = 'quiet',
     disabled,
+    title,
     className,
     children,
 }: Props) {
@@ -31,7 +34,7 @@ export function Menu({
             <Button
                 variant={variant}
                 aria-label={name}
-                title={name}
+                title={title ?? name}
                 disabled={disabled}
                 popoverTarget={id}
             >
