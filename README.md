@@ -12,11 +12,15 @@ Make presentations in your browser, show them on a big screen, and control them 
 
 ## What it does
 
-- **Make slides** with text, shapes, icons, pictures, tables, charts, videos and animations. Start from a theme or from example slides.
-- **Bring your own slides** by uploading a PDF or PowerPoint file. Each page becomes a picture that you can show, but not edit.
-- **Present** in full screen on your computer.
+- **Make slides** with text, more than 70 shapes, icons, pictures, tables, charts, videos and sound. Write slides in Markdown, with pictures, icons and tables. Start from a theme or a template. Slides can be wide, standard, square or portrait.
+- **Show numbers at a glance** with bar, line, pie, doughnut, funnel and radar charts, key number cards, progress bars and rings, and icon charts.
+- **Animate** items as they come in, go away or move, one click at a time, and move between slides with transitions.
+- **Draw diagrams** like in draw.io: lines stay attached to the shapes they join and can show something travelling along them, one click at a time. Draw database tables and their relations, read them from SQL and write them back as SQL for MySQL, PostgreSQL or SQLite.
+- **Bring your own slides** by uploading a PDF or PowerPoint file. PowerPoint slides can come in with editable text and shapes; otherwise each page becomes a picture that you can show, but not edit.
+- **Present** in full screen on your computer, with a presenter view that shows your notes, the next slide and a timer.
 - **Use your phone as the remote:** scan a code to change slides, scroll long slides, read your notes, see the time and point with a laser dot.
-- **Download** your slides as a PowerPoint or PDF file.
+- **Ask the room:** people vote in polls and ask questions from their phones, and the results show on the screen as they come in.
+- **Download** your slides as a PowerPoint file with real charts and tables, a PDF, pictures, or a video.
 
 Your presentations are saved on your own computer.
 
@@ -95,6 +99,16 @@ Open <http://localhost:8000> on the same computer. Press Ctrl+C in the terminal 
 
 The first phone that opens the link becomes the remote. To use another one, choose **Use a different phone** on the computer.
 
+## Polls and questions from the audience
+
+1. Add a poll to a slide from the ribbon, with a question and its answers.
+2. Present. A small code beside the poll lets people in the room open the vote page on their phones, on the same Wi-Fi. They need no app and no account.
+3. They tap an answer, and the results grow on the screen as votes come in. Each phone has one vote, which it can change while the poll is on the screen.
+
+On the same page, people can ask questions and vote for the ones they want answered too. Choose **Questions** on the presenter's bar to see them, show one on the screen, mark it answered or hide it.
+
+Only the poll on the slide you are showing is open. Moving to another slide closes it.
+
 ### If the phone does not connect
 
 - Turn off mobile data and VPN on the phone.
@@ -103,9 +117,19 @@ The first phone that opens the link becomes the remote. To use another one, choo
 
 ## Safety
 
-While the app runs, other devices on your Wi-Fi can reach it. Only the computer it runs on can list, open or change presentations; a phone needs the code. The connection is not encrypted, so use a network you trust, and do not put the app on the public internet.
+While the app runs, other devices on your Wi-Fi can reach it. Only the computer it runs on can list, open or change presentations; a phone needs the code to use the remote, and the audience code only lets it vote and ask questions. The connection is not encrypted, so use a network you trust, and do not put the app on the public internet.
 
 If you find a security problem, please report it privately. [SECURITY.md](SECURITY.md) explains how.
+
+## Example presentations
+
+Four example presentations show what Laraslides can do and how it is built: a tour of the features, the architecture, the database schema and a guide for developers. Their speaker notes say where each part lives in the code. Add them to your presentations with:
+
+```bash
+php artisan db:seed --class=ExamplePresentationsSeeder
+```
+
+Running it again replaces the examples and leaves your own presentations alone. The same presentations are in [examples/](examples/) as PowerPoint files, and attached to each [release](https://github.com/indiafirstlab/laraslides/releases).
 
 ## Work on the code
 
