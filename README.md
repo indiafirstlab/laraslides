@@ -34,6 +34,21 @@ Your presentations are saved on your own computer.
 
 ![The home page, with themes, example presentations and your own presentations](public/screenshots/home.webp)
 
+**Draw diagrams whose lines stay attached to the shapes they join**
+
+![A flow diagram in the editor, with a connector selected and its label, line, ends and flow settings on the right](public/screenshots/diagrams.webp)
+
+**Draw database tables and their relations, or read them from SQL**
+
+![Seven database tables joined by crow's foot lines, with the columns of the selected table on the right](public/screenshots/schema.webp)
+
+**Ask the room: the audience votes and asks from their phones**
+
+<p align="center">
+    <img src="public/screenshots/poll.webp" alt="A poll on the big screen with its results as bars, a code to scan, and a question from the audience across the bottom" width="72%">
+    <img src="public/screenshots/audience.webp" alt="The vote page on a phone, with the chosen answer, a box to ask a question and the questions from the room" width="24.8%">
+</p>
+
 ## What you need
 
 - PHP 8.5 with the `dom`, `sqlite3` and `zip` extensions
