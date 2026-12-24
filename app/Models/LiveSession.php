@@ -94,7 +94,7 @@ class LiveSession extends Model
      */
     public function questionList(?string $voter = null, bool $withHidden = false): array
     {
-        return $this->questions()
+        return array_values($this->questions()
             ->when(! $withHidden, fn ($query) => $query->where('is_hidden', false))
             ->withCount('votes')
             ->withExists(['votes as has_voted' => fn ($query) => $query->where('voter', $voter ?? '')])
@@ -112,7 +112,7 @@ class LiveSession extends Model
                 'hasVoted' => (bool) $question->getAttribute('has_voted'),
                 'isMine' => $voter !== null && hash_equals($question->voter, $voter),
             ])
-            ->all();
+            ->all());
     }
 
     /**

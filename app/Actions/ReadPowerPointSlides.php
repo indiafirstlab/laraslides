@@ -239,7 +239,7 @@ class ReadPowerPointSlides
             foreach (array_filter([$masterFile, $layoutFile]) as $source) {
                 $sourceRoot = $this->document($source)?->document->documentElement;
 
-                if ($source === $masterFile && $layoutFile !== null && $this->document($layoutFile)?->document->documentElement?->getAttribute('showMasterSp') === '0') {
+                if ($source === $masterFile && $this->document($layoutFile)?->document->documentElement?->getAttribute('showMasterSp') === '0') {
                     continue;
                 }
 
@@ -291,7 +291,7 @@ class ReadPowerPointSlides
                 continue;
             }
 
-            $isPlaceholder = $xpath?->query('./*/p:nvPr/p:ph', $node)?->length > 0;
+            $isPlaceholder = $xpath !== null && $this->first($xpath, './*/p:nvPr/p:ph', $node) !== null;
 
             if ($decorationsOnly && $isPlaceholder) {
                 continue;
@@ -366,7 +366,7 @@ class ReadPowerPointSlides
             'width' => max(1, (int) round($transform['scaleX'] * (float) $extent->getAttribute('cx') * $this->scale)),
             'height' => max(1, (int) round($transform['scaleY'] * (float) $extent->getAttribute('cy') * $this->scale)),
         ];
-        $rotation = (int) round((int) $xfrm?->getAttribute('rot') / 60000) % 360;
+        $rotation = (int) round((int) $xfrm->getAttribute('rot') / 60000) % 360;
 
         return $rotation !== 0 ? [...$frame, 'rotation' => ($rotation + 360) % 360] : $frame;
     }
@@ -538,7 +538,7 @@ class ReadPowerPointSlides
                     continue;
                 }
 
-                $words = $this->first($xpath, './a:t', $part)?->textContent ?? '';
+                $words = $this->first($xpath, './a:t', $part)->textContent ?? '';
 
                 if ($words === '') {
                     continue;
@@ -897,13 +897,13 @@ class ReadPowerPointSlides
 
         $rows = [];
 
-        foreach ($xpath->query('./a:tr', $table) ?: [] as $row) {
+        foreach ($this->all($xpath, './a:tr', $table) as $row) {
             $cells = [];
 
-            foreach ($xpath->query('./a:tc', $row) ?: [] as $cell) {
+            foreach ($this->all($xpath, './a:tc', $row) as $cell) {
                 $paragraphs = array_map(
-                    fn ($paragraph): string => trim($paragraph->textContent),
-                    iterator_to_array($xpath->query('./a:txBody/a:p', $cell) ?: []),
+                    fn (DOMElement $paragraph): string => trim($paragraph->textContent),
+                    $this->all($xpath, './a:txBody/a:p', $cell),
                 );
                 $cells[] = implode("\n", array_filter($paragraphs, fn (string $line): bool => $line !== ''));
             }
@@ -1061,8 +1061,25 @@ class ReadPowerPointSlides
 
     private function first(DOMXPath $xpath, string $expression, ?DOMElement $context = null): ?DOMElement
     {
-        $node = $xpath->query($expression, $context)?->item(0);
+        return $this->all($xpath, $expression, $context)[0] ?? null;
+    }
 
-        return $node instanceof DOMElement ? $node : null;
+    /**
+     * The elements an expression finds, leaving out text and other nodes.
+     *
+     * @return list<DOMElement>
+     */
+    private function all(DOMXPath $xpath, string $expression, ?DOMElement $context = null): array
+    {
+        $nodes = $xpath->query($expression, $context);
+
+        if ($nodes === false) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            iterator_to_array($nodes),
+            fn (mixed $node): bool => $node instanceof DOMElement,
+        ));
     }
 }
